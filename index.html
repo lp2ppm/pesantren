@@ -276,14 +276,33 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .lompat{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
 .lompat button{font:inherit;font-weight:600;font-size:.9rem;background:var(--putih);color:var(--h900);border:1.5px solid var(--h900);border-radius:999px;padding:6px 14px;cursor:pointer}
 .lompat button:hover,.lompat button:focus-visible{background:var(--h900);color:#fff}
-.und-item{border:1px solid var(--garis);border-radius:var(--r2);padding:14px 16px;background:var(--putih);display:grid;gap:8px}
-.und-item.perlu{border:2px solid var(--emas);background:var(--emas-bg)}
-.und-kepala{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.und-kepala b{margin-right:auto}
+.und-atas{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.und-alat{display:flex;gap:8px;flex-wrap:wrap}
+.und-alat [aria-expanded=true]{background:var(--h800);border-color:var(--h800);color:#fff}
+.und-panel{margin-top:14px;padding:14px 16px;border:1px solid var(--garis);border-radius:var(--r2);background:var(--h50,#f4f8f5)}
+.und-panel .grid-form{background:transparent}
+.und-banner{display:flex;justify-content:space-between;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:16px;padding:10px 14px;background:var(--emas-bg);border:1px solid #ead08a;border-left:5px solid var(--emas);border-radius:var(--r);color:#4d3a05}
+.und-saring{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;margin-top:16px;align-items:end}
+.und-list{margin-top:12px;border:1px solid var(--garis);border-radius:var(--r2);background:var(--putih);overflow:hidden}
+.und-item{border-bottom:1px solid var(--garis)}
+.und-item:last-child{border-bottom:0}
+.und-item.perlu{background:var(--emas-bg)}
+.und-ringkas{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.7fr) minmax(0,1.4fr) auto;gap:6px 14px;align-items:center;padding:9px 14px 9px 34px;cursor:pointer;list-style:none;position:relative}
+.und-ringkas::-webkit-details-marker{display:none}
+.und-ringkas::before{content:"";position:absolute;left:14px;top:50%;width:7px;height:7px;border-right:2px solid var(--tinta2);border-bottom:2px solid var(--tinta2);transform:translateY(-70%) rotate(-45deg);transition:transform .15s}
+.und-item[open]>.und-ringkas::before{transform:translateY(-50%) rotate(45deg)}
+.und-ringkas:hover{background:rgba(0,0,0,.025)}
+.und-nama,.und-admin{display:flex;flex-direction:column;min-width:0}
+.und-nama b,.und-admin{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.und-nama small,.und-admin small{color:var(--tinta2);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.und-chip{display:flex;gap:5px;flex-wrap:wrap}
+.und-chip .chip{font-size:.78rem;padding:1px 8px;white-space:nowrap}
+.und-item .und-data{padding:4px 14px 14px 34px;font-size:.92rem}
+@media (max-width:760px){.und-ringkas{grid-template-columns:minmax(0,1fr) auto}.und-admin{display:none}.und-chip{grid-column:1/-1;grid-row:2}.und-aksi{grid-row:1;grid-column:2}.und-saring{grid-template-columns:1fr}.und-item .und-data{padding-left:14px;grid-template-columns:1fr}.und-data dt{margin-top:6px}}
 .und-data{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:.95rem}
 .und-data dt{color:var(--tinta2)}.und-data dd{margin:0;overflow-wrap:anywhere}
 .und-data .beda{color:var(--merah);font-weight:700}
-.und-aksi{display:flex;gap:8px;flex-wrap:wrap}
+.und-aksi{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .tokenbox{font:700 clamp(1.4rem,5vw,1.9rem)/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;text-align:center}
 /* peta sebaran */
 .peta-grid{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(300px,1fr);gap:24px;margin-top:18px;align-items:stretch}
@@ -2896,48 +2915,66 @@ function unduhCsv(nama, baris) {
 function undanganHtml(list, provinsi) {
   const n = list.filter(x => x.status === 'diajukan').length;
   const k = list.filter(x => x.status === 'diajukan' && x.wa_cocok === 'ya').length;
+  const jml = st => list.filter(x => x.status === st).length;
+  const buka = S.undBuka || '';
   const opsiHari = '<option value="7" selected>7 hari</option><option value="14">14 hari</option><option value="30">30 hari</option><option value="60">60 hari</option>';
   return `<section class="form-seksi seksi-tegas" id="und-bagian" style="margin-bottom:30px"><h2>Undangan admin pondok (token)</h2>
-    <div style="padding:20px;background:var(--putih)">
-      <p class="muted" style="max-width:70ch">Buat token, lalu kirim lewat WA ke pengurus pondok. Admin masuk lewat <b>Masuk → Masuk dengan token</b> dan mengisi email, nama, nama pondok, nomor WA, dan password. Cocokkan nomor WA pengaju dengan penerima token (dan chat WA Anda), lalu setujui. Akun baru aktif setelah disetujui.</p>
-      <h3 style="margin-top:18px;font-size:1.05rem">Token untuk satu pesantren</h3>
-      <div class="grid-form" style="padding:10px 0 0;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));align-items:end">
-        <div class="fl ac" id="und-pes-bungkus"><label for="und-pes">Pesantren</label><input id="und-pes" type="text" placeholder="Ketik nama pesantren…" autocomplete="off"><input id="und-pes-id" type="hidden"></div>
-        <div class="fl"><label for="und-pn">Nama penerima (opsional)</label><input id="und-pn" type="text" maxlength="100" autocomplete="off"></div>
-        <div class="fl"><label for="und-pw">WA penerima (opsional)</label><input id="und-pw" type="text" inputmode="tel" maxlength="40" placeholder="0812 3456 7890" autocomplete="off"></div>
-        <div class="fl"><label for="und-hari">Masa berlaku</label><select id="und-hari">${opsiHari}</select></div>
-        <button class="btn" type="button" id="und-buat">Buat token</button>
+    <div style="padding:16px 20px 20px;background:var(--putih)">
+      <div class="und-atas">
+        <p class="muted kecil" style="margin:0;max-width:62ch">Kirim token lewat WA ke pengurus pondok. Pengajuan masuk ke daftar di bawah: cocokkan nomor WA, lalu setujui.</p>
+        <div class="und-alat"><button class="btn sek kecil" type="button" data-buka="und-p1" aria-expanded="${buka === 'und-p1'}" aria-controls="und-p1">Buat token satu pesantren</button><button class="btn sek kecil" type="button" data-buka="und-p2" aria-expanded="${buka === 'und-p2'}" aria-controls="und-p2">Buat token massal</button></div>
       </div>
-      <div id="und-err" class="galat" role="alert" style="display:none;margin:12px 0 0"></div>
-      <h3 style="margin-top:22px;font-size:1.05rem">Token massal per provinsi</h3>
-      <p class="kecil muted" style="max-width:70ch">Membuat token untuk semua pesantren di provinsi (atau satu kabupaten/kota) yang belum punya akun atau token berjalan. Nomor penerima diambil dari data pesantren (admin pesantren, lalu HP mudir). Maksimal 100 token sekali klik; klik lagi untuk melanjutkan.</p>
-      <div class="grid-form" style="padding:10px 0 0;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));align-items:end">
-        <div class="fl"><label for="und-m-prov">Provinsi</label><select id="und-m-prov"><option value="">Pilih provinsi…</option>${(provinsi || []).map(p => `<option>${esc(p.nilai)}</option>`).join('')}</select></div>
-        <div class="fl"><label for="und-m-kab">Kabupaten/kota (opsional)</label><select id="und-m-kab"><option value="">Semua kabupaten/kota</option></select></div>
-        <div class="fl"><label for="und-m-hari">Masa berlaku</label><select id="und-m-hari">${opsiHari}</select></div>
-        <button class="btn" type="button" id="und-m-buat">Buat token massal</button>
+      <div class="und-panel" id="und-p1" ${buka === 'und-p1' ? '' : 'hidden'}>
+        <div class="grid-form" style="padding:0;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:end">
+          <div class="fl ac" id="und-pes-bungkus"><label for="und-pes">Pesantren</label><input id="und-pes" type="text" placeholder="Ketik nama pesantren…" autocomplete="off"><input id="und-pes-id" type="hidden"></div>
+          <div class="fl"><label for="und-pn">Nama penerima (opsional)</label><input id="und-pn" type="text" maxlength="100" autocomplete="off"></div>
+          <div class="fl"><label for="und-pw">WA penerima (opsional)</label><input id="und-pw" type="text" inputmode="tel" maxlength="40" placeholder="0812 3456 7890" autocomplete="off"></div>
+          <div class="fl"><label for="und-hari">Masa berlaku</label><select id="und-hari">${opsiHari}</select></div>
+          <button class="btn" type="button" id="und-buat">Buat token</button>
+        </div>
+        <div id="und-err" class="galat" role="alert" style="display:none;margin:12px 0 0"></div>
       </div>
-      <div id="und-m-err" class="galat" role="alert" style="display:none;margin:12px 0 0"></div>
-      ${n ? `<div class="peringatan" style="margin-top:22px"><b>${n} pengajuan menunggu keputusan.</b> ${k ? `${k} di antaranya nomor WA-nya cocok dengan penerima token.` : 'Periksa datanya di bawah, lalu setujui atau tolak.'}${k ? `<div style="margin-top:10px"><button class="btn kecil" type="button" id="und-setuju-cocok">Setujui semua yang cocok (${k})</button></div>` : ''}</div>` : ''}
-      <div class="grid-form" style="padding:20px 0 0;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:end">
-        <div class="fl"><label for="und-f-st">Tampilkan</label><select id="und-f-st"><option value="semua">Semua status</option>${Object.keys(UND_STATUS).map(s => `<option value="${s}">${esc(UND_STATUS[s][1])}</option>`).join('')}</select></div>
-        <div class="fl"><label for="und-f-cari">Cari pesantren atau email</label><input id="und-f-cari" type="text" autocomplete="off" placeholder="Ketik untuk menyaring…"></div>
+      <div class="und-panel" id="und-p2" ${buka === 'und-p2' ? '' : 'hidden'}>
+        <p class="kecil muted" style="margin:0 0 10px;max-width:70ch">Untuk semua pesantren di provinsi (atau satu kabupaten/kota) yang belum punya akun atau token berjalan. Nomor penerima diambil dari data pesantren. Maksimal 100 token sekali klik; klik lagi untuk melanjutkan.</p>
+        <div class="grid-form" style="padding:0;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:end">
+          <div class="fl"><label for="und-m-prov">Provinsi</label><select id="und-m-prov"><option value="">Pilih provinsi…</option>${(provinsi || []).map(p => `<option>${esc(p.nilai)}</option>`).join('')}</select></div>
+          <div class="fl"><label for="und-m-kab">Kabupaten/kota (opsional)</label><select id="und-m-kab"><option value="">Semua kabupaten/kota</option></select></div>
+          <div class="fl"><label for="und-m-hari">Masa berlaku</label><select id="und-m-hari">${opsiHari}</select></div>
+          <button class="btn" type="button" id="und-m-buat">Buat token massal</button>
+        </div>
+        <div id="und-m-err" class="galat" role="alert" style="display:none;margin:12px 0 0"></div>
       </div>
-      <div id="und-daftar" style="display:grid;gap:12px;margin-top:14px"></div>
+      ${n ? `<div class="und-banner"><span><b>${n} pengajuan menunggu keputusan.</b> ${k ? `${k} di antaranya nomor WA-nya cocok.` : 'Buka barisnya untuk memeriksa, lalu setujui atau tolak.'}</span>${k ? `<button class="btn kecil" type="button" id="und-setuju-cocok">Setujui semua yang cocok (${k})</button>` : ''}</div>` : ''}
+      <div class="und-saring">
+        <div class="fl"><label for="und-f-st">Tampilkan</label><select id="und-f-st"><option value="semua">Semua status (${list.length})</option>${Object.keys(UND_STATUS).map(st => `<option value="${st}">${esc(UND_STATUS[st][1])} (${jml(st)})</option>`).join('')}</select></div>
+        <div class="fl"><label for="und-f-cari">Cari pesantren atau email</label><input id="und-f-cari" type="search" autocomplete="off" placeholder="Ketik untuk menyaring…"></div>
+      </div>
+      <div id="und-daftar" class="und-list"></div>
       <div id="und-lagi" style="margin-top:12px"></div>
     </div></section>`;
 }
 
+const tglUnd = t => { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/); if (!m) return ''; const b = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][+m[2] - 1]; return `${+m[3]} ${b} ${m[1]}${m[4] ? ' ' + m[4] + '.' + m[5] : ''}`; };
 function undKartu(o) {
   const st = UND_STATUS[o.status] || ['abu', o.status];
+  const stPendek = { aktif: 'Belum diisi', diajukan: 'Menunggu' }[o.status] || st[1];
   const beda = o.nama_pondok && o.nama_pesantren && o.nama_pondok.trim().toLowerCase() !== o.nama_pesantren.trim().toLowerCase();
   const wc = UND_WA_CHIP[o.wa_cocok || ''];
-  return `<div class="und-item ${o.status === 'diajukan' ? 'perlu' : ''}"><div class="und-kepala"><b>${esc(o.nama_pesantren || o.id_pesantren)}</b><span class="chip ${st[0]}">${esc(st[1])}</span></div>
-    <dl class="und-data"><dt>ID</dt><dd>${esc(o.id_pesantren)} · ${esc(o.id_undangan)}</dd><dt>Dibuat</dt><dd>${esc(o.dibuat_pada)} oleh ${esc(o.dibuat_oleh)}; berlaku sampai ${esc(String(o.kadaluarsa).slice(0, 10))}</dd>
+  const waktu = o.status === 'diajukan' ? 'Diajukan ' + tglUnd(o.diajukan_pada) : ['aktif', 'ditolak'].includes(o.status) ? 'Berlaku s.d. ' + tglUnd(o.kadaluarsa).replace(/ \d{2}\.\d{2}$/, '') : o.putusan_pada ? tglUnd(o.putusan_pada) : 'Dibuat ' + tglUnd(o.dibuat_pada);
+  const aksi = `${o.status === 'diajukan' ? `<button class="btn kecil" type="button" data-und="setuju" data-id="${esc(o.id_undangan)}" data-e="${esc(o.email)}">Setujui</button><button class="btn bahaya kecil" type="button" data-und="tolak" data-id="${esc(o.id_undangan)}">Tolak</button>` : ''}${['aktif', 'ditolak'].includes(o.status) ? `<button class="btn sek kecil" type="button" data-und="cabut" data-id="${esc(o.id_undangan)}">Cabut</button>` : ''}`;
+  return `<details class="und-item ${o.status === 'diajukan' ? 'perlu' : ''}" data-und-id="${esc(o.id_undangan)}">
+    <summary class="und-ringkas">
+      <span class="und-nama"><b>${esc(o.nama_pesantren || o.id_pesantren)}</b><small>${esc(o.id_pesantren)} · ${esc(waktu)}</small></span>
+      <span class="und-chip"><span class="chip ${st[0]}" title="${esc(st[1])}">${esc(stPendek)}</span>${o.status === 'diajukan' ? `<span class="chip ${wc[0]}">${esc(o.wa_cocok === 'ya' ? 'WA cocok' : o.wa_cocok === 'tidak' ? 'WA tidak cocok' : 'Tanpa pembanding')}</span>` : ''}${o.status === 'diajukan' && beda ? '<span class="chip merah">Nama beda</span>' : ''}</span>
+      <span class="und-admin">${o.email ? `${esc(o.nama_admin)}<small>${esc(o.email)}</small>` : '<small class="muted">Belum diisi</small>'}</span>
+      <span class="und-aksi">${aksi}</span>
+    </summary>
+    <dl class="und-data"><dt>ID undangan</dt><dd>${esc(o.id_undangan)}</dd><dt>Dibuat</dt><dd>${esc(o.dibuat_pada)} oleh ${esc(o.dibuat_oleh)}; berlaku sampai ${esc(String(o.kadaluarsa).slice(0, 10))}</dd>
     ${o.penerima_wa || o.penerima_nama ? `<dt>Penerima token</dt><dd>${esc(o.penerima_nama)}${o.penerima_nama && o.penerima_wa ? ' · ' : ''}${esc(fmtWaDaftar(o.penerima_wa))}</dd>` : ''}
     ${o.email ? `<dt>Email admin</dt><dd>${esc(o.email)}</dd><dt>Nama admin</dt><dd>${esc(o.nama_admin)}</dd><dt>WA pengaju</dt><dd class="${o.wa_cocok === 'tidak' ? 'beda' : ''}">${esc(fmtWa(o.wa_pengaju)) || '—'} <span class="chip ${wc[0]}">${esc(wc[1])}</span></dd><dt>Nama pondok (diisi)</dt><dd class="${beda ? 'beda' : ''}">${esc(o.nama_pondok)}${beda ? ' (berbeda dari data terdaftar)' : ''}</dd><dt>Nama terdaftar</dt><dd>${esc(o.nama_pesantren)}</dd><dt>Dikirim</dt><dd>${esc(o.diajukan_pada)}</dd>` : ''}
+    ${o.putusan_pada ? `<dt>Diputuskan</dt><dd>${esc(o.putusan_pada)} oleh ${esc(o.putusan_oleh)}</dd>` : ''}
     ${o.catatan ? `<dt>Catatan</dt><dd>${esc(o.catatan)}</dd>` : ''}</dl>
-    <div class="und-aksi">${o.status === 'diajukan' ? `<button class="btn kecil" data-und="setuju" data-id="${esc(o.id_undangan)}" data-e="${esc(o.email)}">Setujui dan aktifkan akun</button><button class="btn bahaya kecil" data-und="tolak" data-id="${esc(o.id_undangan)}">Tolak</button>` : ''}${['aktif', 'diajukan', 'ditolak'].includes(o.status) ? `<button class="btn sek kecil" data-und="cabut" data-id="${esc(o.id_undangan)}">Cabut token</button>` : ''}</div></div>`;
+  </details>`;
 }
 
 function pasangUndangan(el, list, provinsi) {
@@ -2949,13 +2986,20 @@ function pasangUndangan(el, list, provinsi) {
     const st = $('#und-f-st').value, q = $('#und-f-cari').value.trim().toLowerCase();
     const l = list.filter(x => (st === 'semua' || x.status === st) && (!q || `${x.nama_pesantren} ${x.id_pesantren} ${x.email}`.toLowerCase().includes(q)))
       .sort((a, b) => (b.status === 'diajukan') - (a.status === 'diajukan'));
-    $('#und-daftar').innerHTML = l.length ? l.slice(0, batas).map(undKartu).join('') : '<p class="muted">Tidak ada undangan yang cocok dengan penyaringan ini.</p>';
-    $('#und-lagi').innerHTML = l.length > batas ? `<button class="btn sek" type="button" id="und-lagi-btn">Tampilkan lebih banyak (${l.length - batas} tersisa)</button>` : '';
+    $('#und-daftar').innerHTML = l.length ? l.slice(0, batas).map(undKartu).join('') : '<p class="muted" style="padding:14px 16px;margin:0">Tidak ada undangan yang cocok dengan penyaringan ini.</p>';
+    $('#und-lagi').innerHTML = l.length > batas ? `<button class="btn sek kecil" type="button" id="und-lagi-btn">Tampilkan ${Math.min(30, l.length - batas)} lagi (${l.length - batas} tersisa)</button>` : '';
     const lg = $('#und-lagi-btn'); if (lg) lg.onclick = () => { batas += 30; gambar(); };
   };
   $('#und-f-st').onchange = () => { batas = 30; gambar(); };
   $('#und-f-cari').oninput = () => { batas = 30; gambar(); };
   gambar();
+  /* panel buat token: dibuka hanya saat diperlukan, dan tetap terbuka setelah halaman dimuat ulang */
+  $$('[data-buka]', el).forEach(b => b.onclick = () => {
+    const buka = b.getAttribute('aria-expanded') !== 'true';
+    $$('[data-buka]', el).forEach(x => { x.setAttribute('aria-expanded', 'false'); $('#' + x.dataset.buka).hidden = true; });
+    if (buka) { b.setAttribute('aria-expanded', 'true'); $('#' + b.dataset.buka).hidden = false; const f = $('#' + b.dataset.buka + ' input, #' + b.dataset.buka + ' select'); if (f) f.focus(); }
+    S.undBuka = buka ? b.dataset.buka : '';
+  });
 
   const salin = (t, m) => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(m), () => toast('Salin manual dari kotak kuning.', 'galat'));
 
@@ -3045,6 +3089,7 @@ function pasangUndangan(el, list, provinsi) {
 
   $('#und-bagian').addEventListener('click', async e => {
     const t = e.target.closest('[data-und]'); if (!t) return;
+    e.preventDefault();
     const k = t.dataset.und, id = t.dataset.id;
     try {
       if (k === 'setuju') {
