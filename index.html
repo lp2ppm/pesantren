@@ -352,7 +352,7 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .berkas-list .info-b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.92rem}
 
 /* tabel panel */
-.tabel-bungkus{overflow-x:auto;border:1px solid var(--garis);border-radius:var(--r2);background:var(--putih)}
+.tabel-bungkus{position:relative;overflow-x:auto;border:1px solid var(--garis);border-radius:var(--r2);background:var(--putih)}
 table.tbl{width:100%;border-collapse:collapse;font-size:.92rem}
 .tbl th{text-align:left;font-weight:700;padding:10px 12px;background:var(--h50);border-bottom:1px solid var(--garis);white-space:nowrap;color:var(--h900)}
 .tbl td{padding:10px 12px;border-bottom:1px solid var(--garis2);vertical-align:top}
@@ -3383,7 +3383,29 @@ async function pagePanelPeta({ el, ok }) {
   el.innerHTML = muat();
   let st = await api('petaStatus');
   if (!ok()) return;
+  const PER = 50;
+  const F = { q: '', prov: '', hal: 1 };
+  const saring = () => {
+    const q = F.q.trim().toLowerCase();
+    return st.daftar_gagal.filter(o => (!F.prov || o.provinsi === F.prov) && (!q || `${o.id} ${o.nama} ${o.kab_kota} ${o.provinsi}`.toLowerCase().includes(q)))
+      .sort((a, b) => a.provinsi.localeCompare(b.provinsi, 'id') || a.nama.localeCompare(b.nama, 'id'));
+  };
+  const baris = o => `<tr data-id="${esc(o.id)}"><td class="potong"><a href="#/pesantren/${esc(o.id)}">${esc(o.nama)}</a><div class="muted kecil">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))}</div></td>
+    <td class="potong kecil">${esc(o.url)}${/^https:\/\//.test(o.url) ? `<div><a href="${esc(o.url.match(/^https:\/\/\S+/)[0])}" target="_blank" rel="noopener noreferrer">Buka tautan</a></div>` : ''}${o.kode_pendek ? '<div class="muted">Kode plus tanpa nama daerah lengkap.</div>' : ''}</td>
+    <td><div class="aksi-baris"><label class="sr" for="kx-${esc(o.id)}">Koordinat untuk ${esc(o.nama)}</label><input id="kx-${esc(o.id)}" class="kx" type="text" placeholder="-7.9797, 112.6304" autocomplete="off" style="min-width:190px"><button type="button" class="btn sek kecil" data-simpan="${esc(o.id)}">Simpan</button></div><div class="galat-baris kecil" role="alert"></div></td></tr>`;
+  const gambarTabel = () => {
+    const r = saring(), hal_n = Math.max(Math.ceil(r.length / PER), 1);
+    F.hal = Math.min(Math.max(F.hal, 1), hal_n);
+    const aktif = F.q.trim() || F.prov;
+    $('#pp-hasil').innerHTML = `<div class="hasil-info"><span>Menampilkan <b>${ang(r.length)}</b> pesantren${aktif ? ` dari ${ang(st.daftar_gagal.length)} <button type="button" class="tautan" id="pp-reset">hapus penyaring</button>` : ''}</span>${hal_n > 1 ? `<span>Halaman ${F.hal} dari ${hal_n}</span>` : ''}</div>
+      ${!r.length ? `<div class="kosong-hal"><p>${aktif ? 'Tidak ada pesantren yang cocok dengan penyaring ini.' : 'Tidak ada tautan yang gagal dibaca.'}</p></div>` : `<div class="tabel-bungkus"><table class="tbl"><thead><tr><th>Pesantren</th><th>Isi kolom Maps saat ini</th><th>Koordinat atau tautan Google Maps</th></tr></thead><tbody>
+      ${r.slice((F.hal - 1) * PER, F.hal * PER).map(baris).join('')}</tbody></table></div>
+      ${hal_n > 1 ? `<nav class="paginasi" aria-label="Halaman"><button type="button" class="btn sek kecil" data-hal="${F.hal - 1}" ${F.hal <= 1 ? 'disabled' : ''}>Sebelumnya</button><span class="muted">Halaman ${F.hal} dari ${hal_n}</span><button type="button" class="btn sek kecil" data-hal="${F.hal + 1}" ${F.hal >= hal_n ? 'disabled' : ''}>Berikutnya</button></nav>` : ''}
+      <p class="muted kecil" style="margin-top:8px">Cara mengambil koordinat: buka Google Maps, tekan lama atau klik kanan pada lokasi pondok, lalu klik angka koordinat yang muncul untuk menyalinnya.</p>`}`;
+  };
   const gambar = () => {
+    const provList = [...new Set(st.daftar_gagal.map(o => o.provinsi).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+    if (F.prov && !provList.includes(F.prov)) F.prov = '';
     el.innerHTML = `<div class="wrap"><div class="judul-hal"><h1 style="font-size:clamp(1.5rem,3vw,2.1rem)">Titik peta pondok</h1></div>${tabPanel('/panel/peta')}
       <p class="muted" style="max-width:72ch;margin:0 0 16px">Titik pada peta provinsi dibaca dari kolom tautan Google Maps di profil pesantren. Tautan yang memuat koordinat dibaca langsung, tautan pendek (maps.app.goo.gl) dibuka lewat server, dan sisanya bisa diisi manual di bawah.</p>
       <div class="pm-tiles" role="group" aria-label="Ringkasan titik peta">
@@ -3394,12 +3416,13 @@ async function pagePanelPeta({ el, ok }) {
       </div>
       ${st.boleh_proses ? `<div class="bk-bar" style="margin-top:14px"><span class="bk-info" id="pp-info" role="status" aria-live="polite">${st.tertunda ? ang(st.tertunda) + ' tautan siap diproses.' : 'Semua tautan sudah diproses.'}</span>
         <span class="aksi-baris"><button type="button" class="btn" id="pp-proses"${st.tertunda ? '' : ' disabled'}>Proses tautan Maps</button><button type="button" class="btn sek" id="pp-ulang"${st.gagal ? '' : ' disabled'}>Coba ulang yang gagal</button></span></div>` : `<p class="muted kecil" style="margin-top:14px">Pemrosesan tautan dilakukan oleh operator pusat. Anda bisa mengisi titik secara manual untuk pesantren di cakupan Anda.</p>`}
-      <h2 style="font-size:1.2rem;margin:26px 0 8px">Perlu diisi manual (${ang(st.gagal)})</h2>
-      ${st.daftar_gagal.length ? `<div class="tabel-bungkus"><table class="tbl"><thead><tr><th>Pesantren</th><th>Isi kolom Maps saat ini</th><th>Koordinat atau tautan Google Maps</th></tr></thead><tbody>
-        ${st.daftar_gagal.map(o => `<tr data-id="${esc(o.id)}"><td class="potong"><a href="#/pesantren/${esc(o.id)}">${esc(o.nama)}</a><div class="muted kecil">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))}</div></td>
-          <td class="potong kecil">${esc(o.url)}${/^https:\/\//.test(o.url) ? `<div><a href="${esc(o.url.match(/^https:\/\/\S+/)[0])}" target="_blank" rel="noopener noreferrer">Buka tautan</a></div>` : ''}${o.kode_pendek ? '<div class="muted">Kode plus tanpa nama daerah lengkap.</div>' : ''}</td>
-          <td><div class="aksi-baris"><label class="sr" for="kx-${esc(o.id)}">Koordinat untuk ${esc(o.nama)}</label><input id="kx-${esc(o.id)}" class="kx" type="text" placeholder="-7.9797, 112.6304" autocomplete="off" style="min-width:190px"><button type="button" class="btn sek kecil" data-simpan="${esc(o.id)}">Simpan</button></div><div class="galat-baris kecil" role="alert"></div></td></tr>`).join('')}
-        </tbody></table></div><p class="muted kecil" style="margin-top:8px">Cara mengambil koordinat: buka Google Maps, tekan lama atau klik kanan pada lokasi pondok, lalu klik angka koordinat yang muncul untuk menyalinnya.</p>` : '<div class="kosong-hal"><p>Tidak ada tautan yang gagal dibaca.</p></div>'}</div>`;
+      <h2 id="pp-judul" style="font-size:1.2rem;margin:26px 0 8px;scroll-margin-top:80px">Perlu diisi manual (${ang(st.gagal)})</h2>
+      ${st.daftar_gagal.length ? `<div class="filter pm-filter" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+        <div class="fl"><label for="pp-q">Cari nama, ID, atau kabupaten/kota</label><input id="pp-q" type="search" autocomplete="off" value="${esc(F.q)}"></div>
+        <div class="fl"><label for="pp-prov">Provinsi</label><select id="pp-prov"><option value="">Semua provinsi</option>${provList.map(x => `<option${x === F.prov ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+      </div>` : ''}
+      <div id="pp-hasil" aria-live="polite"></div></div>`;
+    gambarTabel();
     const info = $('#pp-info');
     const jalankan = async ulang => {
       $$('#pp-proses, #pp-ulang', el).forEach(b => { b.disabled = true; });
@@ -3418,14 +3441,21 @@ async function pagePanelPeta({ el, ok }) {
       if (ok()) gambar();
     };
     if ($('#pp-proses')) { $('#pp-proses').onclick = () => jalankan(false); $('#pp-ulang').onclick = () => jalankan(true); }
-    el.onclick = async e => {
-      const b = e.target.closest('[data-simpan]'); if (!b) return;
-      const tr = b.closest('tr'), inp = $('.kx', tr), gl = $('.galat-baris', tr); gl.textContent = '';
-      if (!inp.value.trim()) { gl.textContent = 'Isi koordinat atau tautan Google Maps.'; inp.focus(); return; }
-      const lepas = sibuk(b, 'Menyimpan…');
-      try { await api('petaSet', { id: b.dataset.simpan, teks: inp.value.trim() }); toast('Titik peta tersimpan.'); st = await api('petaStatus'); if (ok()) gambar(); }
-      catch (er) { lepas(); gl.textContent = er.message || 'Gagal menyimpan.'; }
-    };
+    if ($('#pp-q')) {
+      $('#pp-q').oninput = debounce(() => { F.q = $('#pp-q').value; F.hal = 1; gambarTabel(); }, 200);
+      $('#pp-prov').onchange = () => { F.prov = $('#pp-prov').value; F.hal = 1; gambarTabel(); };
+    }
+  };
+  el.onclick = async e => {
+    if (e.target.closest('#pp-reset')) { F.q = ''; F.prov = ''; F.hal = 1; $('#pp-q').value = ''; $('#pp-prov').value = ''; gambarTabel(); return; }
+    const h = e.target.closest('[data-hal]');
+    if (h && !h.disabled) { F.hal = +h.dataset.hal; gambarTabel(); $('#pp-judul').scrollIntoView({ block: 'start' }); return; }
+    const b = e.target.closest('[data-simpan]'); if (!b) return;
+    const tr = b.closest('tr'), inp = $('.kx', tr), gl = $('.galat-baris', tr); gl.textContent = '';
+    if (!inp.value.trim()) { gl.textContent = 'Isi koordinat atau tautan Google Maps.'; inp.focus(); return; }
+    const lepas = sibuk(b, 'Menyimpan…');
+    try { await api('petaSet', { id: b.dataset.simpan, teks: inp.value.trim() }); toast('Titik peta tersimpan.'); st = await api('petaStatus'); if (ok()) gambar(); }
+    catch (er) { lepas(); gl.textContent = er.message || 'Gagal menyimpan.'; }
   };
   gambar();
 }
