@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d3a2c">
+<title>Ambil token undangan</title>
+<link rel="icon" type="image/png" href="warna.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --h900:#0d3a2c; --h800:#124a38; --h700:#1a5f48; --h600:#26775b; --h300:#8fbca7; --h200:#c9ddd2; --h100:#e4eee8; --h50:#f0f5f2;
+  --kertas:#f5f7f4; --putih:#fff; --tinta:#14211b; --tinta2:#43534b; --tinta3:#56655d; --garis:#d3dbd5;
+  --emas:#d6a21f; --emas-tua:#8a6508; --emas-bg:#fbf1d2; --merah:#a8392b; --merah-bg:#f8e3df; --biru:#2b5d86; --biru-bg:#e2edf6;
+  --r:6px; --r2:8px; --r3:10px;
+  --isi:'Atkinson Hyperlegible',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --kode:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;font-size:112.5%}
+body{margin:0;background:var(--kertas);color:var(--tinta);font:400 1rem/1.6 var(--isi);min-height:100vh;display:flex;flex-direction:column}
+h1,h2,h3{margin:0;color:var(--h900);line-height:1.2;font-weight:700;letter-spacing:-.01em}
+h1{font-size:1.7rem}h2{font-size:1.2rem}h3{font-size:1.05rem}
+p{margin:0}a{color:var(--h700);text-underline-offset:2px}a:hover{color:var(--h900)}
+:focus-visible{outline:3px solid var(--emas);outline-offset:2px;border-radius:3px}
+.muted{color:var(--tinta3)}.kecil{font-size:.875rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.atas{background:var(--h900);color:#fff}
+.atas .dlm{max-width:680px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
+.atas img{width:34px;height:34px;object-fit:contain}
+.atas b{font-size:1rem}.atas span{font-size:.85rem;opacity:.85;display:block;line-height:1.2}
+.atas a{margin-left:auto;color:#fff;font-size:.9rem}
+main{flex:1;width:100%;max-width:680px;margin:0 auto;padding:22px 16px 40px}
+.langkah{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.langkah li{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+.langkah i{font-style:normal;font-weight:700;width:26px;height:26px;border-radius:50%;background:var(--h100);color:var(--h800);display:grid;place-items:center;font-size:.85rem}
+.peringatan{margin:18px 0;padding:12px 14px;background:var(--emas-bg);border:1px solid #ead08a;border-left:5px solid var(--emas);border-radius:var(--r);color:#4d3a05}
+.peringatan b{color:#3a2b02}
+.galat{margin:12px 0 0;padding:10px 12px;background:var(--merah-bg);border:1px solid #e3b4ad;border-left:5px solid var(--merah);border-radius:var(--r);color:#6d1f15}
+.info{margin:12px 0 0;padding:10px 12px;background:var(--biru-bg);border:1px solid #b9cfe1;border-left:5px solid var(--biru);border-radius:var(--r);color:#173a57}
+.kartu{background:var(--putih);border:1px solid var(--garis);border-radius:var(--r3);padding:20px;margin-top:18px}
+label{display:block;font-weight:700;margin-bottom:4px}
+.bantu{font-size:.875rem;color:var(--tinta3);margin:3px 0 0;font-weight:400}
+input[type=text],input[type=search],input[type=password],input[type=tel],textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid #8c9a92;border-radius:var(--r);background:#fff;color:var(--tinta)}
+textarea{min-height:120px;font-family:var(--kode);font-size:.85rem}
+.btn{font:inherit;font-weight:700;border:2px solid var(--h700);background:var(--h700);color:#fff;padding:10px 18px;border-radius:var(--r);cursor:pointer;min-height:44px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{background:var(--h800);border-color:var(--h800);color:#fff}
+.btn.sek{background:#fff;color:var(--h800)}.btn.sek:hover{background:var(--h50);color:var(--h900)}
+.btn.bahaya{background:#fff;color:var(--merah);border-color:var(--merah)}.btn.bahaya:hover{background:var(--merah-bg)}
+.btn.kecil{padding:6px 12px;min-height:36px;font-size:.9rem}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.putar{width:1em;height:1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:p .7s linear infinite;display:inline-block}
+@keyframes p{to{transform:rotate(360deg)}}
+.cari-kotak{position:relative;margin-top:6px}
+.cari-muat{position:absolute;right:12px;top:50%;margin-top:-.5em;color:var(--h700)}
+.hasil{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--garis);border-radius:var(--r2);overflow:hidden;background:#fff}
+.hasil li+li{border-top:1px solid var(--garis)}
+.hasil button{all:unset;box-sizing:border-box;display:block;width:100%;padding:11px 14px;cursor:pointer}
+.hasil button:hover,.hasil button:focus-visible{background:var(--h50)}
+.hasil .n{font-weight:700;display:block}.hasil .l{font-size:.875rem;color:var(--tinta3)}
+.hasil .kosong{padding:12px 14px;color:var(--tinta2)}
+.pilih-nama{font-size:1.15rem;font-weight:700;color:var(--h900)}
+.titik{display:inline-flex;gap:5px;vertical-align:middle;margin:0 6px}
+.titik i{width:12px;height:12px;border-radius:50%;background:var(--h600);display:block}
+.titik i.habis{background:#fff;border:2px solid var(--h300)}
+.kotak-token{margin:14px 0 6px;padding:16px;border:2px dashed var(--h600);border-radius:var(--r2);background:var(--h50);font-family:var(--kode);font-size:1.45rem;font-weight:700;letter-spacing:.08em;text-align:center;color:var(--h900);word-break:break-all;user-select:none}
+.kotak-token.terbuka{user-select:all}
+.baris-aksi{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.cek{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;margin:14px 0}
+.cek input{width:20px;height:20px;margin:3px 0 0}
+.cek label{font-weight:400;margin:0}
+dialog{border:0;border-radius:var(--r3);padding:22px;max-width:min(440px,92vw);box-shadow:0 12px 40px #0006;color:var(--tinta)}
+dialog::backdrop{background:#0d3a2c99}
+dialog h2{margin-bottom:8px}.dlg-aksi{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--h900);color:#fff;padding:10px 16px;border-radius:var(--r);z-index:9;max-width:92vw;font-size:.95rem}
+footer{max-width:680px;width:100%;margin:0 auto;padding:0 16px 28px;font-size:.875rem;color:var(--tinta3);display:flex;gap:14px;flex-wrap:wrap}
+footer button{all:unset;cursor:pointer;color:var(--h700);text-decoration:underline;text-underline-offset:2px}
+footer button:focus-visible{outline:3px solid var(--emas)}
+.op{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
+.op h2{margin-bottom:10px}
+.tab{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}
+.tab button{font:inherit;font-weight:700;border:1px solid var(--garis);background:#fff;padding:7px 14px;border-radius:999px;cursor:pointer;color:var(--tinta2)}
+.tab button[aria-selected=true]{background:var(--h700);border-color:var(--h700);color:#fff}
+.baris{border-top:1px solid var(--garis);padding:11px 0;display:grid;gap:6px}
+.baris:first-child{border-top:0}
+.chip{display:inline-block;font-size:.8rem;font-weight:700;padding:1px 9px;border-radius:999px;background:var(--h100);color:var(--h800);margin-right:5px}
+.chip.m{background:var(--merah-bg);color:var(--merah)}.chip.e{background:var(--emas-bg);color:var(--emas-tua)}
+.log{font-size:.85rem;border-top:1px solid var(--garis);padding:7px 0;overflow-wrap:anywhere}
+.ringkas{font-family:var(--kode);font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--h50);border-radius:var(--r);padding:8px 10px;margin-top:8px;max-height:200px;overflow:auto}
+@media (prefers-reduced-motion:reduce){.putar{animation-duration:2s}}
+@media (max-width:420px){.kotak-token{font-size:1.2rem;padding:14px 8px}}
+</style>
+</head>
+<body>
+<div class="atas"><div class="dlm"><img src="warna.png" alt="" onerror="this.remove()"><div><b>Data Pesantren Muhammadiyah</b><span>LP2 PPM</span></div><a href="./">Beranda</a></div></div>
+<main id="utama">
+  <h1>Ambil token undangan</h1>
+  <p class="muted" style="margin-top:6px">Untuk admin atau pengurus pondok. Token dipakai untuk membuat akun admin pondok di Data Pesantren Muhammadiyah.</p>
+  <ol class="langkah">
+    <li><i>1</i><span>Cari nama pondok Anda.</span></li>
+    <li><i>2</i><span>Buka token dengan memasukkan 4 digit terakhir nomor WA yang terdaftar di LP2 PPM.</span></li>
+    <li><i>3</i><span>Salin token, lalu tempel di halaman <a href="./#/token">Masuk dengan token</a>.</span></li>
+  </ol>
+  <div class="peringatan" role="note"><b>Ambil hanya token pondok Anda sendiri.</b> Setiap pondok hanya punya <b>3 kesempatan</b> membuka token, dan setiap pembukaan tercatat. Membuka token pondok lain menghabiskan kesempatan mereka dan bisa dikenai tindak lanjut dari LP2 PPM.</div>
+
+  <section id="bag-cari" aria-labelledby="t-cari">
+    <h2 id="t-cari" class="sr">Cari pondok</h2>
+    <label for="q">Nama pondok</label>
+    <div class="cari-kotak"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Ketik minimal 2 huruf, misalnya: darul"><span id="q-muat" class="cari-muat" hidden><span class="putar" aria-hidden="true"></span></span></div>
+    <p class="bantu">Anda juga bisa menambahkan nama kota, misalnya: <i>darul malang</i>.</p>
+    <div id="q-hasil" aria-live="polite"></div>
+  </section>
+  <section id="bag-pilih" hidden></section>
+</main>
+<footer><button type="button" id="b-op">Operator LP2 PPM</button><a href="./#/bantuan">Bantuan</a></footer>
+<section id="op" class="op" hidden></section>
+<dialog id="dlg"></dialog>
+
+<script>
+/* ====== ISI SETELAH DEPLOY BACKEND TOKEN ====== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbytg1Kj3rUV8xSkCSLSr1Rw43BKh6VYj9ZZPqsYbsg1i3r9hVyTeOB2LBa9YkGUu2-7/exec';
+const DETIK_SEMBUNYI = 90;
+
+if (window.top !== window.self) { document.documentElement.innerHTML = '<body style="font:16px system-ui;padding:24px">Halaman ini tidak boleh dibuka di dalam bingkai.</body>'; }
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tunggu = ms => new Promise(r => setTimeout(r, ms));
+const S = { pilih: null, st: null, token: null, timer: null, seq: 0, kunci: '', opSeq: 0 };
+
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3800); }
+function acak(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; let s = ''; try { const b = new Uint8Array(n); crypto.getRandomValues(b); for (const x of b) s += a[x % a.length]; } catch (e) { for (let i = 0; i < n; i++) s += a[Math.floor(Math.random() * a.length)]; } return s; }
+function perangkat() { try { let d = localStorage.getItem('lp2.tok.dev'); if (d && /^[a-z0-9]{16,40}$/.test(d)) return d; d = acak(24); localStorage.setItem('lp2.tok.dev', d); return d; } catch (e) { return acak(24); } }
+function sibuk(b, teks) { const asal = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="putar" aria-hidden="true"></span> ' + esc(teks); return () => { b.disabled = false; b.innerHTML = asal; }; }
+
+/* ---------- jaringan ---------- */
+async function sekali(action, params) {
+  if (/^GANTI_/.test(API_URL)) { const e = new Error('Halaman ini belum disambungkan ke backend token. Hubungi pengelola.'); e.code = 0; throw e; }
+  let res;
+  try { res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action }, params)) }); }
+  catch (e) { const er = new Error('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.'); er.jaringan = true; throw er; }
+  let j;
+  try { j = await res.json(); } catch (e) { const er = new Error('Server sedang ramai dan belum merespons. Tunggu beberapa detik lalu coba lagi.'); er.tidakDikenal = true; throw er; }
+  if (!j.ok) { const er = new Error(j.error || 'Terjadi kesalahan.'); er.code = j.code; er.sisaCoba = j.sisa_coba; throw er; }
+  return j.data;
+}
+async function api(action, params, ulang) {
+  const jeda = [1200, 3000];
+  for (let i = 0; ; i++) {
+    try { return await sekali(action, params || {}); }
+    catch (e) {
+      if (!(ulang && (e.jaringan || e.tidakDikenal || e.code === 500)) || i >= jeda.length) throw e;
+      if (i === 0) toast('Server sedang ramai. Mencoba lagi otomatis…');
+      await tunggu(jeda[i] + Math.random() * 600);
+    }
+  }
+}
+
+function konfirmasi(judul, teks, ya, bahaya) {
+  return new Promise(res => {
+    const d = $('#dlg');
+    if (typeof d.showModal !== 'function') { res(window.confirm(judul + '\n\n' + teks)); return; }
+    d.innerHTML = `<h2>${esc(judul)}</h2><p>${esc(teks)}</p><div class="dlg-aksi"><button type="button" class="btn sek" data-v="batal">Batal</button><button type="button" class="btn${bahaya ? ' bahaya' : ''}" data-v="ya">${esc(ya)}</button></div>`;
+    d.onclick = e => { const b = e.target.closest('[data-v]'); if (b) d.close(b.dataset.v); };
+    d.onclose = () => res(d.returnValue === 'ya');
+    d.showModal(); const b = $('[data-v=batal]', d); if (b) b.focus();
+  });
+}
+
+/* ---------- 1. cari pondok ---------- */
+const q = $('#q'), hasilEl = $('#q-hasil'), muatEl = $('#q-muat');
+let tq = null;
+q.addEventListener('input', () => {
+  clearTimeout(tq); const v = q.value.trim(), seq = ++S.seq;
+  if (v.length < 2) { muatEl.hidden = true; hasilEl.innerHTML = ''; return; }
+  muatEl.hidden = false; hasilEl.innerHTML = '<ul class="hasil"><li class="kosong"><span class="putar" aria-hidden="true"></span> Mencari pondok…</li></ul>';
+  tq = setTimeout(async () => {
+    try {
+      const d = await api('cari', { q: v }, true); if (seq !== S.seq) return;
+      muatEl.hidden = true;
+      if (!d.item.length) { hasilEl.innerHTML = '<ul class="hasil"><li class="kosong">Tidak ditemukan. Coba ejaan lain atau tambahkan nama kota. Bila tetap tidak ada, token pondok Anda mungkin belum disiapkan: hubungi operator LP2 PPM.</li></ul>'; return; }
+      hasilEl.innerHTML = '<ul class="hasil">' + d.item.map(o => `<li><button type="button" data-id="${esc(o.id)}"><span class="n">${esc(o.nama)}</span><span class="l">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))}</span></button></li>`).join('') + '</ul>' + (d.total > d.item.length ? `<p class="bantu">Menampilkan ${d.item.length} dari ${d.total}. Persempit dengan nama kota.</p>` : '');
+    } catch (e) { if (seq !== S.seq) return; muatEl.hidden = true; hasilEl.innerHTML = `<div class="galat" role="alert">${esc(e.message)}</div>`; }
+  }, 280);
+});
+hasilEl.addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) pilihPondok(b.dataset.id); });
+
+/* ---------- 2. status & buka ---------- */
+function hapusToken() { S.token = null; clearInterval(S.timer); S.timer = null; }
+const titik = (sisa, jatah) => `<span class="titik" role="img" aria-label="Sisa ${sisa} dari ${jatah} kesempatan">${Array.from({ length: jatah }, (_, i) => `<i class="${i < sisa ? '' : 'habis'}"></i>`).join('')}</span>`;
+function kembaliCari() { hapusToken(); S.pilih = null; $('#bag-pilih').hidden = true; $('#bag-pilih').innerHTML = ''; $('#bag-cari').hidden = false; q.value = ''; hasilEl.innerHTML = ''; q.focus(); }
+
+async function pilihPondok(id) {
+  hapusToken(); S.pilih = id;
+  const bag = $('#bag-pilih'); $('#bag-cari').hidden = true; bag.hidden = false;
+  bag.innerHTML = '<div class="kartu"><span class="putar" aria-hidden="true"></span> Memeriksa status token…</div>';
+  try { S.st = await api('status', { id }, true); tampilStatus(); }
+  catch (e) { bag.innerHTML = `<div class="kartu"><div class="galat" role="alert" style="margin-top:0">${esc(e.message)}</div><div class="baris-aksi"><button type="button" class="btn sek" id="b-kembali">Kembali</button></div></div>`; $('#b-kembali').onclick = kembaliCari; }
+}
+function kepala(st) { return `<div class="pilih-nama">${esc(st.nama)}</div><div class="muted kecil">${esc([st.kab_kota, st.provinsi].filter(Boolean).join(', '))} · ${esc(st.id)}</div>`; }
+function tampilStatus() {
+  const st = S.st, bag = $('#bag-pilih');
+  const kembali = '<div class="baris-aksi"><button type="button" class="btn sek" id="b-kembali">Bukan pondok saya, cari lagi</button></div>';
+  let isi;
+  if (st.kedaluwarsa) isi = `<div class="galat" role="alert">Token pondok ini sudah kedaluwarsa. Hubungi operator LP2 PPM untuk dibuatkan token baru.</div>`;
+  else if (st.sisa <= 0) isi = `<div class="galat" role="alert"><b>Kesempatan membuka token sudah habis.</b> Hubungi operator LP2 PPM untuk mengaktifkannya kembali. Sebutkan nama pondok dan nomor WA Anda.</div>`;
+  else if (!st.bisa_verifikasi) isi = `<div class="info" role="status">Pondok ini belum punya nomor WA terdaftar, jadi tidak bisa diverifikasi di halaman ini. Hubungi operator LP2 PPM untuk mendapatkan token.</div>`;
+  else isi = `<p style="margin-top:12px">Kesempatan membuka: ${titik(st.sisa, st.jatah)} <b>${st.sisa}</b> dari ${st.jatah}</p>
+    <div class="cek"><input type="checkbox" id="c-ya"><label for="c-ya">Saya admin atau pengurus pondok ini dan berhak memegang tokennya.</label></div>
+    <label for="wa4">4 digit terakhir nomor WA terdaftar</label>
+    <input id="wa4" type="tel" inputmode="numeric" autocomplete="off" maxlength="4" pattern="\\d{4}" placeholder="••••" style="max-width:150px;font-size:1.2rem;letter-spacing:.2em">
+    <p class="bantu">Nomor WA admin atau pimpinan pondok yang terdaftar di data LP2 PPM. Salah beberapa kali akan dikunci sementara.</p>
+    <div id="f-err" class="galat" role="alert" hidden></div>
+    <div class="baris-aksi"><button type="button" class="btn" id="b-buka" disabled>Buka token</button></div>`;
+  bag.innerHTML = `<div class="kartu">${kepala(st)}${isi}${kembali}</div>`;
+  $('#b-kembali').onclick = kembaliCari;
+  const ya = $('#c-ya'), wa = $('#wa4'), bt = $('#b-buka'); if (!bt) return;
+  const cek = () => { wa.value = wa.value.replace(/\D/g, '').slice(0, 4); bt.disabled = !(ya.checked && wa.value.length === 4); };
+  ya.onchange = cek; wa.oninput = cek;
+  wa.addEventListener('paste', e => { e.preventDefault(); wa.value = ((e.clipboardData && e.clipboardData.getData('text')) || '').replace(/\D/g, '').slice(-4); cek(); });
+  bt.onclick = () => bukaToken(bt, wa.value);
+}
+async function bukaToken(bt, wa4) {
+  const st = S.st, er = $('#f-err'); er.hidden = true;
+  const lanjut = await konfirmasi('Gunakan 1 kesempatan?', `Token ${st.nama} akan dibuka dan 1 dari ${st.sisa} kesempatan terpakai. Sisa setelah ini: ${st.sisa - 1}. Pastikan Anda siap menyalinnya sekarang dan tidak ada orang lain yang melihat layar Anda.`, 'Buka token');
+  if (!lanjut) return;
+  const lepas = sibuk(bt, 'Membuka token…'), req = acak(24);
+  try {
+    const d = await api('buka', { id: st.id, wa4, dev: perangkat(), req }, true);
+    S.token = d.token; S.st.sisa = d.sisa; tampilToken();
+  } catch (e) {
+    lepas();
+    if (e.code === 409 || e.code === 410) { try { S.st = await api('status', { id: st.id }, true); } catch (x) { } tampilStatus(); return; }
+    er.hidden = false; er.textContent = e.message + (e.sisaCoba !== undefined ? ` Sisa percobaan sebelum dikunci sementara: ${e.sisaCoba}.` : '');
+  }
+}
+
+/* ---------- 3. tampil, salin ---------- */
+const MASK = '••••-••••-••••';
+function tampilToken() {
+  const st = S.st, bag = $('#bag-pilih'); let detik = DETIK_SEMBUNYI, tampil = false;
+  bag.innerHTML = `<div class="kartu">${kepala(st)}
+    <p style="margin-top:12px"><b>Token Anda sudah dibuka.</b> Salin sekarang, lalu tempel di halaman Masuk dengan token.</p>
+    <div id="kt" class="kotak-token" aria-label="Token disensor">${MASK}</div>
+    <div class="baris-aksi"><button type="button" class="btn" id="b-salin">Salin token</button><button type="button" class="btn sek" id="b-lihat" aria-pressed="false">Tampilkan</button></div>
+    <p class="bantu" style="margin-top:10px">Disembunyikan otomatis dalam <b id="dt">${detik}</b> detik. Sisa kesempatan membuka: ${titik(st.sisa, st.jatah)} <b>${st.sisa}</b> dari ${st.jatah}.</p></div>`;
+  const kt = $('#kt'), lihat = $('#b-lihat');
+  const sorot = () => { kt.textContent = tampil ? S.token : MASK; kt.classList.toggle('terbuka', tampil); kt.setAttribute('aria-label', tampil ? 'Token' : 'Token disensor'); lihat.textContent = tampil ? 'Sembunyikan' : 'Tampilkan'; lihat.setAttribute('aria-pressed', String(tampil)); };
+  lihat.onclick = () => { tampil = !tampil; sorot(); };
+  $('#b-salin').onclick = async () => {
+    const ok = await salinKe(S.token);
+    if (ok) { hapusToken(); selesaiSalin(); }
+    else { tampil = true; sorot(); toast('Penyalinan otomatis tidak didukung. Tekan lama pada token lalu salin.'); }
+  };
+  clearInterval(S.timer);
+  S.timer = setInterval(() => {
+    detik--; const d = $('#dt'); if (d) d.textContent = detik;
+    if (detik <= 0) { hapusToken(); disembunyikan(); }
+  }, 1000);
+}
+async function salinKe(t) {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); return true; } } catch (e) { }
+  try { const a = document.createElement('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;left:-999px;top:0'; document.body.appendChild(a); a.select(); a.setSelectionRange(0, 99); const ok = document.execCommand('copy'); a.remove(); return ok; } catch (e) { return false; }
+}
+function selesaiSalin() {
+  const st = S.st;
+  $('#bag-pilih').innerHTML = `<div class="kartu">${kepala(st)}
+    <div class="info" role="status" style="margin-top:12px"><b>Token sudah disalin.</b> Token tidak ditampilkan lagi di halaman ini. Jangan bagikan ke siapa pun.</div>
+    <div class="baris-aksi"><a class="btn" href="./#/token">Lanjut ke Masuk dengan token</a><button type="button" class="btn sek" id="b-selesai">Selesai</button></div>
+    <p class="bantu" style="margin-top:10px">Bila token hilang sebelum dipakai, Anda masih punya ${titik(st.sisa, st.jatah)} <b>${st.sisa}</b> kesempatan membuka lagi${st.sisa <= 0 ? ', yaitu tidak ada. Hubungi operator LP2 PPM untuk mengaktifkannya kembali' : ''}.</p></div>`;
+  $('#b-selesai').onclick = kembaliCari;
+}
+function disembunyikan() {
+  const st = S.st;
+  $('#bag-pilih').innerHTML = `<div class="kartu">${kepala(st)}<div class="info" role="status" style="margin-top:12px"><b>Token disembunyikan.</b> Waktu tampil habis dan token belum disalin.</div>
+    <div class="baris-aksi">${st.sisa > 0 ? '<button type="button" class="btn" id="b-lagi">Buka lagi (1 kesempatan)</button>' : ''}<button type="button" class="btn sek" id="b-selesai">Selesai</button></div>
+    <p class="bantu" style="margin-top:10px">Sisa kesempatan: ${titik(st.sisa, st.jatah)} <b>${st.sisa}</b> dari ${st.jatah}.${st.sisa <= 0 ? ' Hubungi operator LP2 PPM untuk mengaktifkannya kembali.' : ''}</p></div>`;
+  $('#b-selesai').onclick = kembaliCari; const l = $('#b-lagi'); if (l) l.onclick = tampilStatus;
+}
+window.addEventListener('pagehide', hapusToken);
+
+/* ====================== OPERATOR ====================== */
+const op = $('#op');
+$('#b-op').onclick = () => { op.hidden = !op.hidden; if (!op.hidden) { if (S.kunci) panelOp(); else masukOp(); op.scrollIntoView({ block: 'start' }); } };
+function masukOp() {
+  op.innerHTML = `<div class="kartu"><h2>Operator LP2 PPM</h2><p class="muted kecil" style="margin:4px 0 12px">Hanya untuk operator yang memegang kunci operator.</p>
+    <label for="o-k">Kunci operator</label><input id="o-k" type="password" autocomplete="off"><div id="o-err" class="galat" role="alert" hidden></div>
+    <div class="baris-aksi"><button class="btn" id="o-masuk" type="button">Masuk</button><button class="btn sek" id="o-tutup" type="button">Tutup</button></div></div>`;
+  $('#o-tutup').onclick = () => { op.hidden = true; };
+  const go = async () => { const lepas = sibuk($('#o-masuk'), 'Memeriksa…'); try { await api('daftar', { kunci: $('#o-k').value }); S.kunci = $('#o-k').value; panelOp(); } catch (e) { lepas(); const x = $('#o-err'); x.hidden = false; x.textContent = e.message; } };
+  $('#o-masuk').onclick = go; $('#o-k').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+function panelOp(tab) {
+  S.opSeq++; clearTimeout(S.opT); tab = tab || 'daftar';
+  op.innerHTML = `<div class="kartu"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Operator LP2 PPM</h2><button class="btn sek kecil" id="o-keluar" type="button">Keluar</button></div>
+    <div class="tab" role="tablist">${[['daftar', 'Daftar token'], ['impor', 'Impor token'], ['log', 'Log']].map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('')}</div>
+    <div id="o-isi"></div></div>`;
+  $('#o-keluar').onclick = () => { S.kunci = ''; op.hidden = true; op.innerHTML = ''; };
+  $$('[data-tab]', op).forEach(b => b.onclick = () => panelOp(b.dataset.tab));
+  ({ daftar: opDaftar, impor: opImpor, log: opLog })[tab]();
+}
+function galatOp(e) { if (e.code === 401 || e.code === 429) { S.kunci = ''; masukOp(); const x = $('#o-err'); x.hidden = false; x.textContent = e.message; } else toast(e.message); }
+
+/* --- daftar --- */
+function opDaftar(hal, cari) {
+  const isi = $('#o-isi'), seq = ++S.opSeq; hal = hal || 1; cari = cari || '';
+  isi.innerHTML = `<label class="sr" for="o-q">Cari</label><input id="o-q" type="search" placeholder="Cari nama, kota, atau ID" value="${esc(cari)}"><div id="o-d" style="margin-top:8px"><span class="putar" aria-hidden="true"></span> Memuat…</div>`;
+  clearTimeout(S.opT); $('#o-q').oninput = e => { clearTimeout(S.opT); S.opT = setTimeout(() => opDaftar(1, e.target.value), 350); };
+  const q2 = $('#o-q'); if (cari) { q2.focus(); q2.setSelectionRange(cari.length, cari.length); }
+  api('daftar', { kunci: S.kunci, q: cari, halaman: hal }, true).then(d => {
+    if (seq !== S.opSeq) return;
+    const maks = Math.ceil(d.total / d.per_halaman) || 1;
+    $('#o-d').innerHTML = `<p class="muted kecil">${d.total} pondok. Kesempatan habis: ${d.habis}.</p>` + (d.item.length ? d.item.map(o => `<div class="baris"><div><b>${esc(o.nama)}</b><div class="muted kecil">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))} · ${esc(o.id)}</div></div>
+      <div><span class="chip${o.sisa <= 0 ? ' m' : ''}">Sisa ${o.sisa}</span>${o.kedaluwarsa ? '<span class="chip m">Kedaluwarsa</span>' : ''}${o.ada_wa ? '' : '<span class="chip e">Tanpa WA</span>'}<span class="muted kecil">s.d. ${esc(o.berlaku_sampai)}${o.dibuka_terakhir ? ' · dibuka ' + esc(o.dibuka_terakhir) : ''}</span></div>
+      <div class="baris-aksi" style="margin:0"><button class="btn sek kecil" type="button" data-akt="${esc(o.id)}">Aktifkan 3×</button><button class="btn bahaya kecil" type="button" data-hps="${esc(o.id)}" data-n="${esc(o.nama)}">Hapus</button></div></div>`).join('') : '<p class="muted">Tidak ada.</p>') +
+      `<div class="baris-aksi"><button class="btn sek kecil" type="button" id="o-p" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button><span class="muted kecil" style="align-self:center">Halaman ${hal} dari ${maks}</span><button class="btn sek kecil" type="button" id="o-n" ${hal >= maks ? 'disabled' : ''}>Berikutnya</button></div>`;
+    $('#o-p').onclick = () => opDaftar(hal - 1, cari); $('#o-n').onclick = () => opDaftar(hal + 1, cari);
+    $$('[data-akt]', isi).forEach(b => b.onclick = async () => { const s0 = S.opSeq, l = sibuk(b, 'Memproses…'); try { await api('aktifkan', { kunci: S.kunci, id: b.dataset.akt, jumlah: 3 }); toast('Kesempatan diaktifkan kembali.'); if (s0 === S.opSeq) opDaftar(hal, cari); } catch (e) { l(); galatOp(e); } });
+    $$('[data-hps]', isi).forEach(b => b.onclick = async () => { if (!await konfirmasi('Hapus token dari halaman ini?', `${b.dataset.n} tidak lagi bisa mengambil token di sini. Token di aplikasi utama tidak terpengaruh.`, 'Hapus', true)) return; const s0 = S.opSeq, l = sibuk(b, 'Menghapus…'); try { await api('hapus', { kunci: S.kunci, id: b.dataset.hps }); toast('Dihapus.'); if (s0 === S.opSeq) opDaftar(hal, cari); } catch (e) { l(); galatOp(e); } });
+  }).catch(e => { if (seq === S.opSeq) galatOp(e); });
+}
+
+/* --- impor --- */
+function parseCsv(teks) {
+  teks = String(teks || '').replace(/^﻿/, '');
+  const awal = teks.split(/\r?\n/, 1)[0] || '';
+  const sep = [',', ';', '\t'].map(c => [c, awal.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const baris = []; let r = [], s = '', k = false;
+  for (let i = 0; i < teks.length; i++) {
+    const c = teks[i];
+    if (k) { if (c === '"') { if (teks[i + 1] === '"') { s += '"'; i++; } else k = false; } else s += c; }
+    else if (c === '"') k = true;
+    else if (c === sep) { r.push(s); s = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && teks[i + 1] === '\n') i++; r.push(s); s = ''; if (r.some(x => x.trim())) baris.push(r); r = []; }
+    else s += c;
+  }
+  r.push(s); if (r.some(x => x.trim())) baris.push(r);
+  if (!baris.length) return [];
+  const h = baris[0].map(x => x.trim().toLowerCase());
+  return baris.slice(1).map(row => { const o = {}; h.forEach((n, i) => { o[n] = (row[i] || '').trim(); }); return o; });
+}
+function opImpor() {
+  const isi = $('#o-isi');
+  isi.innerHTML = `<div class="info" style="margin-top:0">Pakai berkas CSV dari <b>Unduh daftar (CSV)</b> setelah membuat token massal di aplikasi utama. Token hanya tampil sekali di sana, jadi impor sebelum menutup daftar.</div>
+    <label for="o-f" style="margin-top:12px">Berkas CSV</label><input id="o-f" type="file" accept=".csv,.txt,text/csv">
+    <label for="o-t" style="margin-top:12px">Atau tempel isi CSV</label><textarea id="o-t" spellcheck="false" placeholder="id_pesantren,nama_pesantren,provinsi,kab_kota,token,berlaku_sampai,penerima_nama,penerima_wa,pesan_wa"></textarea>
+    <div id="o-prev"></div><div class="baris-aksi"><button class="btn sek" id="o-cek" type="button">Periksa</button><button class="btn" id="o-kirim" type="button" disabled>Kirim ke server</button></div>`;
+  let siap = [];
+  $('#o-f').onchange = async e => { const f = e.target.files[0]; if (f) { $('#o-t').value = await f.text(); $('#o-cek').click(); } };
+  $('#o-cek').onclick = () => {
+    const rows = parseCsv($('#o-t').value), ok = [], bad = [];
+    rows.forEach((o, i) => {
+      const nama = o.nama_pesantren || o.nama, tk = String(o.token || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!/^PSN-\d+$/.test(o.id_pesantren || '')) bad.push(`Baris ${i + 2}: ID tidak valid`);
+      else if (!nama) bad.push(`Baris ${i + 2}: nama kosong`);
+      else if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{12}$/.test(tk)) bad.push(`Baris ${i + 2} (${o.id_pesantren}): token tidak valid`);
+      else if (!/^\d{4}-\d{2}-\d{2}/.test(o.berlaku_sampai || '')) bad.push(`Baris ${i + 2} (${o.id_pesantren}): tanggal berlaku tidak valid`);
+      else ok.push({ id_pesantren: o.id_pesantren, nama_pesantren: nama, provinsi: o.provinsi || '', kab_kota: o.kab_kota || '', token: tk, berlaku_sampai: o.berlaku_sampai, penerima_wa: o.penerima_wa || '' });
+    });
+    siap = ok; const tanpaWa = ok.filter(o => !o.penerima_wa).length;
+    $('#o-prev').innerHTML = `<div class="${ok.length ? 'info' : 'galat'}" role="status"><b>${ok.length} baris siap dikirim</b>${bad.length ? `, ${bad.length} dilewati.` : '.'}${tanpaWa ? ` ${tanpaWa} tanpa nomor WA: admin pondok itu tidak bisa membuka token sendiri.` : ''}</div>${bad.length ? `<div class="ringkas">${esc(bad.slice(0, 40).join('\n'))}</div>` : ''}`;
+    $('#o-kirim').disabled = !ok.length;
+  };
+  $('#o-kirim').onclick = async () => {
+    if (!await konfirmasi('Kirim ' + siap.length + ' token?', 'Pondok yang sudah ada akan diganti tokennya dan kesempatan membukanya kembali 3. Setelah ini, hapus berkas CSV dari perangkat Anda.', 'Kirim')) return;
+    const b = $('#o-kirim'), l = sibuk(b, 'Mengirim…'); let baru = 0, ganti = 0; const tolak = [];
+    try {
+      for (let i = 0; i < siap.length; i += 50) {
+        b.lastChild.textContent = ` Mengirim ${Math.min(i + 50, siap.length)} dari ${siap.length}…`;
+        const d = await api('impor', { kunci: S.kunci, baris: siap.slice(i, i + 50) }); baru += d.baru; ganti += d.diganti; d.ditolak.forEach(x => tolak.push((x.id || 'baris ' + x.no) + ': ' + x.alasan));
+      }
+      l(); b.disabled = true; siap = [];
+      $('#o-prev').innerHTML = `<div class="info" role="status"><b>Selesai.</b> ${baru} baru, ${ganti} diganti${tolak.length ? `, ${tolak.length} ditolak server` : ''}. Hapus berkas CSV dari perangkat Anda.</div>${tolak.length ? `<div class="ringkas">${esc(tolak.join('\n'))}</div>` : ''}`;
+    } catch (e) { l(); galatOp(e); }
+  };
+}
+
+/* --- log --- */
+function opLog() {
+  const isi = $('#o-isi'), seq = ++S.opSeq; isi.innerHTML = '<span class="putar" aria-hidden="true"></span> Memuat…';
+  api('log', { kunci: S.kunci }, true).then(d => { if (seq !== S.opSeq) return; isi.innerHTML = d.item.length ? d.item.map(x => `<div class="log"><b>${esc(x.aksi)}</b> ${esc(x.id)} · ${esc(x.hasil)}<div class="muted">${esc(x.waktu)}${x.pelaku ? ' · ' + esc(x.pelaku) : ''}</div></div>`).join('') : '<p class="muted">Belum ada catatan.</p>'; }).catch(e => { if (seq === S.opSeq) galatOp(e); });
+}
+</script>
+</body>
+</html>
