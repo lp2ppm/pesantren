@@ -294,6 +294,18 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .und-tab button:hover{border-color:var(--h500)}
 .und-tab button[aria-pressed=true]{background:var(--h800);border-color:var(--h800);color:#fff}
 .und-tab b{font-weight:700;margin-left:4px}
+#und-daftar .und-grup-wadah{border:1px solid var(--garis);border-radius:var(--r2);background:var(--putih);overflow:hidden;margin-top:8px}
+.und-grup{border-bottom:1px solid var(--garis)}.und-grup:last-child{border-bottom:0}
+.und-grup>summary{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:8px 14px 8px 36px;font-size:.95rem;cursor:pointer;list-style:none;position:relative;font-weight:600}
+.und-grup>summary::-webkit-details-marker{display:none}
+.und-grup>summary::before{content:"";position:absolute;left:15px;top:50%;width:8px;height:8px;border-right:2px solid var(--tinta2);border-bottom:2px solid var(--tinta2);transform:translateY(-70%) rotate(-45deg);transition:transform .15s}
+.und-grup[open]>summary::before{transform:translateY(-50%) rotate(45deg)}
+.und-grup>summary:hover{background:var(--h50)}
+.und-grup>summary .jml{margin-left:auto;font-weight:400;font-size:.88rem;color:var(--tinta2)}
+.und-grup.perlu>summary{background:var(--emas-bg)}
+.und-grup-isi{border-top:1px solid var(--garis);background:var(--kertas)}
+.und-grup-isi .und-hal{padding:0 14px 12px}
+.und-buka-semua{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:.9rem;color:var(--tinta2)}
 .und-hal{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:.9rem;color:var(--tinta2)}
 .und-hal .nav-hal{display:flex;gap:6px;align-items:center}
 .und-list{margin-top:12px;border:1px solid var(--garis);border-radius:var(--r2);background:var(--putih);overflow:hidden}
@@ -3099,11 +3111,10 @@ function undanganHtml(list, provinsi) {
       </div>
       ${n ? `<div class="und-banner"><span><b>${n} pengajuan menunggu keputusan.</b> ${k ? `${k} di antaranya nomor WA-nya cocok.` : 'Buka barisnya untuk memeriksa, lalu setujui atau tolak.'}</span>${k ? `<button class="btn kecil" type="button" id="und-setuju-cocok">Setujui semua yang cocok (${k})</button>` : ''}</div>` : ''}
       <div class="und-tab" role="group" aria-label="Saring status" id="und-tab"></div>
-      <div class="und-saring">
-        <div class="fl"><label for="und-f-prov">Provinsi</label><select id="und-f-prov" disabled><option value="">Memuat provinsi…</option></select></div>
+      <div class="und-saring" style="grid-template-columns:1fr">
         <div class="fl"><label for="und-f-cari">Cari pesantren, ID, atau email</label><input id="und-f-cari" type="search" autocomplete="off" placeholder="Ketik untuk menyaring…"></div>
       </div>
-      <div id="und-daftar" class="und-list"></div>
+      <div id="und-daftar"></div>
       <div id="und-lagi" style="margin-top:12px"></div>
     </div></section>`;
 }
@@ -3139,39 +3150,47 @@ function pasangUndangan(el, list, provinsi) {
     ['semua', 'Semua', () => true]];
   const PER = 25, provPes = S.undProvPes || {};
   if (!S.undTab || !KEL.some(k => k[0] === S.undTab)) S.undTab = list.some(x => x.status === 'diajukan') ? 'diajukan' : 'aktif';
-  let hal = 1;
+  /* daftar dikelompokkan per provinsi dalam akordion yang tertutup secara bawaan */
+  const terbuka = S.undBukaProv || (S.undBukaProv = new Set()), halGrup = {};
   const saringDasar = () => {
-    const pv = $('#und-f-prov').value, q = $('#und-f-cari').value.trim().toLowerCase();
-    return list.filter(x => (!pv || provPes[x.id_pesantren] === pv) && (!q || `${x.nama_pesantren} ${x.id_pesantren} ${x.email} ${x.nama_admin} ${x.penerima_nama}`.toLowerCase().includes(q)));
+    const q = $('#und-f-cari').value.trim().toLowerCase();
+    return list.filter(x => !q || `${x.nama_pesantren} ${x.id_pesantren} ${x.email} ${x.nama_admin} ${x.penerima_nama}`.toLowerCase().includes(q));
+  };
+  let grupKini = [];
+  const isiGrup = (det) => {
+    const pv = det.dataset.pv, g = grupKini.find(x => x[0] === pv); if (!g) return;
+    const l = g[1], jh = Math.max(1, Math.ceil(l.length / PER)); let h = Math.min(halGrup[pv] || 1, jh);
+    $('.und-grup-isi', det).innerHTML = `<div class="und-list" style="margin:0;border:0;border-radius:0">${l.slice((h - 1) * PER, h * PER).map(undKartu).join('')}</div>${l.length > PER ? `<div class="und-hal"><span>Menampilkan ${(h - 1) * PER + 1}–${Math.min(h * PER, l.length)} dari ${l.length}</span><span class="nav-hal"><button class="btn sek kecil" type="button" data-hal="-1" ${h <= 1 ? 'disabled' : ''}>Sebelumnya</button><span>Halaman ${h} dari ${jh}</span><button class="btn sek kecil" type="button" data-hal="1" ${h >= jh ? 'disabled' : ''}>Berikutnya</button></span></div>` : ''}`;
+    $$('[data-hal]', det).forEach(b => b.onclick = () => { halGrup[pv] = h + (+b.dataset.hal); isiGrup(det); det.scrollIntoView({ block: 'nearest' }); });
   };
   const gambar = () => {
-    const dasar = saringDasar(), kel = KEL.find(k => k[0] === S.undTab);
+    const dasar = saringDasar(), kel = KEL.find(k => k[0] === S.undTab), cari = !!$('#und-f-cari').value.trim();
     $('#und-tab').innerHTML = KEL.map(([k, n, f]) => `<button type="button" data-tab="${k}" aria-pressed="${k === S.undTab}">${n}<b>${dasar.filter(f).length}</b></button>`).join('');
-    $$('#und-tab [data-tab]').forEach(b => b.onclick = () => { S.undTab = b.dataset.tab; hal = 1; gambar(); });
+    $$('#und-tab [data-tab]').forEach(b => b.onclick = () => { S.undTab = b.dataset.tab; gambar(); });
     const l = dasar.filter(kel[2]).sort((a, b) => (b.status === 'diajukan') - (a.status === 'diajukan'));
-    const jh = Math.max(1, Math.ceil(l.length / PER)); if (hal > jh) hal = jh;
-    $('#und-daftar').innerHTML = l.length ? l.slice((hal - 1) * PER, hal * PER).map(undKartu).join('')
-      : `<p class="muted" style="padding:14px 16px;margin:0">${S.undTab === 'diajukan' ? 'Tidak ada pengajuan yang menunggu persetujuan.' : 'Tidak ada undangan yang cocok dengan penyaringan ini.'}</p>`;
-    $('#und-lagi').innerHTML = l.length > PER ? `<div class="und-hal"><span>Menampilkan ${(hal - 1) * PER + 1}–${Math.min(hal * PER, l.length)} dari ${l.length}</span><span class="nav-hal"><button class="btn sek kecil" type="button" data-hal="-1" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button><span>Halaman ${hal} dari ${jh}</span><button class="btn sek kecil" type="button" data-hal="1" ${hal >= jh ? 'disabled' : ''}>Berikutnya</button></span></div>` : '';
-    $$('#und-lagi [data-hal]').forEach(b => b.onclick = () => { hal += +b.dataset.hal; gambar(); $('#und-tab').scrollIntoView({ block: 'nearest' }); });
+    $('#und-lagi').innerHTML = '';
+    if (!l.length) { $('#und-daftar').innerHTML = `<p class="muted" style="padding:14px 0;margin:0">${S.undTab === 'diajukan' ? 'Tidak ada pengajuan yang menunggu persetujuan.' : 'Tidak ada undangan yang cocok dengan penyaringan ini.'}</p>`; return; }
+    if (!S.undProvPes && !S.undProvGagal) { $('#und-daftar').innerHTML = '<p class="muted kecil" style="padding:14px 0;margin:0"><span class="putar-kecil" aria-hidden="true"></span> Mengelompokkan per provinsi…</p>'; return; }
+    const m = {}; l.forEach(x => { const pv = provPes[x.id_pesantren] || 'Provinsi belum diketahui'; (m[pv] = m[pv] || []).push(x); });
+    grupKini = Object.entries(m).sort((a, b) => (b[1].some(x => x.status === 'diajukan') - a[1].some(x => x.status === 'diajukan')) || a[0].localeCompare(b[0]));
+    $('#und-daftar').innerHTML = `<div class="und-buka-semua"><span>${l.length} undangan di ${grupKini.length} provinsi. Klik provinsi untuk membuka.</span><span><button class="btn sek kecil" type="button" id="und-tutup-semua">Tutup semua</button></span></div>` +
+      '<div class="und-grup-wadah">' + grupKini.map(([pv, it]) => { const n = it.filter(x => x.status === 'diajukan').length, buka = cari || terbuka.has(pv);
+        return `<details class="und-grup ${n ? 'perlu' : ''}" data-pv="${esc(pv)}" ${buka ? 'open' : ''}><summary>${esc(pv)}${n ? `<span class="chip emas">${n} menunggu persetujuan</span>` : ''}<span class="jml">${it.length} undangan</span></summary><div class="und-grup-isi"></div></details>`; }).join('') + '</div>';
+    $$('#und-daftar .und-grup').forEach(det => {
+      if (det.open) isiGrup(det);
+      det.addEventListener('toggle', () => { if (det.open) { isiGrup(det); if (!cari) terbuka.add(det.dataset.pv); } else { if (!cari) terbuka.delete(det.dataset.pv); $('.und-grup-isi', det).innerHTML = ''; } });
+    });
+    $('#und-tutup-semua').onclick = () => { terbuka.clear(); $$('#und-daftar .und-grup[open]').forEach(d => { d.open = false; }); };
   };
-  $('#und-f-cari').oninput = debounce(() => { hal = 1; gambar(); }, 200);
-  $('#und-f-prov').onchange = () => { S.undProv = $('#und-f-prov').value; hal = 1; gambar(); };
-  /* provinsi tiap pesantren dimuat di latar belakang (sekali per sesi), lalu saringan provinsi diaktifkan */
-  const isiProv = () => {
-    const sel = $('#und-f-prov'); if (!sel) return;
-    const ada = [...new Set(list.map(x => provPes[x.id_pesantren]).filter(Boolean))].sort();
-    sel.innerHTML = '<option value="">Semua provinsi</option>' + ada.map(p => `<option>${esc(p)}</option>`).join('');
-    if (S.undProv && ada.includes(S.undProv)) sel.value = S.undProv;
-    sel.disabled = false; gambar();
-  };
+  $('#und-f-cari').oninput = debounce(() => gambar(), 250);
+  const isiProv = () => gambar();
   if (S.undProvPes) isiProv();
   else (async () => {
     try {
       let h = 1, jh = 1;
       do { const r = await api('list', { per_halaman: 200, halaman: h }); r.item.forEach(o => { provPes[o.id] = o.provinsi; }); jh = r.jumlah_halaman; h++; } while (h <= jh && h <= 10);
       S.undProvPes = provPes; isiProv();
-    } catch (e) { const sel = $('#und-f-prov'); if (sel) { sel.innerHTML = '<option value="">Provinsi gagal dimuat</option>'; } }
+    } catch (e) { S.undProvGagal = true; gambar(); }
   })();
   gambar();
   /* panel buat token: dibuka hanya saat diperlukan, dan tetap terbuka setelah halaman dimuat ulang */
