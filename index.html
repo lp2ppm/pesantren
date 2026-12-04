@@ -276,6 +276,12 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .lompat{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
 .lompat button{font:inherit;font-weight:600;font-size:.9rem;background:var(--putih);color:var(--h900);border:1.5px solid var(--h900);border-radius:999px;padding:6px 14px;cursor:pointer}
 .lompat button:hover,.lompat button:focus-visible{background:var(--h900);color:#fff}
+.at-blok{margin:12px 0 0;padding:12px 14px;border:1px solid var(--garis);border-radius:var(--r2);background:var(--h50)}
+.at-judul{font-weight:700;margin-bottom:4px}
+.at-baris{display:flex;gap:8px;margin-top:8px}
+.at-baris input{flex:1;min-width:0}
+.und-tautan{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--garis2)}
+.und-tautan a{overflow-wrap:anywhere}
 .und-atas{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap}
 .und-alat{display:flex;gap:8px;flex-wrap:wrap}
 .und-alat [aria-expanded=true]{background:var(--h800);border-color:var(--h800);color:#fff}
@@ -388,6 +394,28 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.92rem}
 .ringkas-panel b{display:block;font:700 1.7rem/1.1 var(--judul);color:var(--h900);font-variant-numeric:tabular-nums}
 .ringkas-panel span{font-size:.88rem;color:var(--tinta2)}
 .ringkas-panel a:hover b{color:var(--h600)}
+/* ---- halaman bantuan ---- */
+.bantuan{max-width:860px;margin:0 auto;padding:34px 0 10px}
+.bantuan h1{font-size:1.9rem}
+.bantuan-cari{margin:18px 0 6px}
+.bantuan-cari input{width:100%;max-width:520px}
+.bantuan-grup{margin-top:26px}
+.bantuan-grup>h2{font-size:1.15rem;margin:0 0 8px}
+.faq-daftar{border:1px solid var(--garis);border-radius:var(--r2);background:var(--putih);overflow:hidden}
+.faq{border-bottom:1px solid var(--garis)}
+.faq:last-child{border-bottom:0}
+.faq>summary{cursor:pointer;list-style:none;padding:13px 44px 13px 16px;font-weight:600;position:relative;line-height:1.4}
+.faq>summary::-webkit-details-marker{display:none}
+.faq>summary::after{content:"";position:absolute;right:18px;top:50%;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-70%) rotate(45deg);transition:transform .18s}
+.faq[open]>summary::after{transform:translateY(-30%) rotate(-135deg)}
+.faq>summary:hover{background:var(--emas-bg)}
+.faq-isi{padding:2px 16px 15px;line-height:1.6;max-width:72ch}
+.faq-isi p{margin:0 0 8px}
+.faq-isi ul,.faq-isi ol{margin:4px 0 8px;padding-left:20px}
+.faq-isi li{margin:3px 0}
+.bantuan-kontak{margin-top:28px}
+.bantuan-kosong{padding:22px;text-align:center;color:var(--tinta2)}
+@media (prefers-reduced-motion:reduce){.faq>summary::after{transition:none}}
 .kartu-login{max-width:440px;margin:44px auto;background:var(--putih);border:1px solid var(--garis);border-radius:var(--r3);padding:28px}
 .kartu-login form{display:grid;gap:16px;margin-top:18px}
 .ac{position:relative}
@@ -980,7 +1008,10 @@ function logoGagal(img){const n=+(img.dataset.n||0);if(/warna\.png/.test(img.src
    KONFIGURASI
    ==================================================================== */
 const CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbyN-BU5NEqoHLYiQHMDKDDslPLs6JkIYzWcVPDPpeZZSOgaUYPcGJKlv4vFYlo5cvyE/exec'
+  API_URL: 'https://script.google.com/macros/s/AKfycbyN-BU5NEqoHLYiQHMDKDDslPLs6JkIYzWcVPDPpeZZSOgaUYPcGJKlv4vFYlo5cvyE/exec',
+  /* backend terpisah untuk halaman ambil-token.html (token yang bisa diambil sendiri oleh admin pondok) */
+  TOKEN_API_URL: 'https://script.google.com/macros/s/AKfycbytg1Kj3rUV8xSkCSLSr1Rw43BKh6VYj9ZZPqsYbsg1i3r9hVyTeOB2LBa9YkGUu2-7/exec',
+  TOKEN_PAGE: 'ambil-token.html'
 };
 
 /* ====================================================================
@@ -1255,7 +1286,25 @@ async function api(action, params, opsi) {
   cacheJalan[k] = pr; const bersih = () => { if (cacheJalan[k] === pr) delete cacheJalan[k]; }; pr.then(bersih, bersih);
   return pr;
 }
+/* Pembacaan (dan masuk) yang gagal karena server ramai atau koneksi putus diulang otomatis sampai 3 kali.
+   Aksi tulis TIDAK diulang otomatis: bila permintaan sebenarnya sudah diproses, mengulang bisa menggandakan data. */
+const ULANG_AMAN = new Set([...CACHE_AKSI, ...PUBLIC_ACTIONS, 'login', 'me', 'undanganMasuk']);
+const JEDA_ULANG = [1300, 3200];
+const tunggu = ms => new Promise(r => setTimeout(r, ms));
 async function apiJaringan(action, params) {
+  if (!ULANG_AMAN.has(action) || action === 'pemeliharaan' || action === 'ping') return apiSekali(action, params);
+  let info = false;
+  for (let i = 0; ; i++) {
+    try { return await apiSekali(action, params); }
+    catch (e) {
+      const bisaUlang = (e.jaringan || e.tidakDikenal || e.code === 500) && !e.ditangani && !e.pemeliharaan;
+      if (!bisaUlang || i >= JEDA_ULANG.length) throw e;
+      if (!info) { info = true; toast('Server sedang ramai. Mencoba lagi otomatis…'); }
+      await tunggu(JEDA_ULANG[i] + Math.floor(Math.random() * 700));
+    }
+  }
+}
+async function apiSekali(action, params) {
   params = params || {};
   let res;
   try {
@@ -1268,7 +1317,7 @@ async function apiJaringan(action, params) {
     const er = new Error('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.'); er.jaringan = true; throw er;
   }
   let j;
-  try { j = await res.json(); } catch (e) { throw new Error('Server memberi jawaban yang tidak dikenali. Coba lagi beberapa saat.'); }
+  try { j = await res.json(); } catch (e) { const er = new Error(AKSI_TULIS.has(action) ? 'Server sedang ramai dan belum merespons. Data Anda mungkin belum tersimpan. Tunggu beberapa detik, periksa dulu hasilnya, lalu simpan lagi bila belum masuk.' : 'Server sedang ramai dan belum merespons. Tunggu beberapa detik lalu coba lagi.'); er.tidakDikenal = true; throw er; }
   if (!j.ok) {
     const er = new Error(j.error || 'Terjadi kesalahan.'); er.code = j.code; er.kode = j.kode;
     if (j.code === 401 && S.token && j.kode === 'SESI') { keluar('Sesi berakhir. Silakan masuk kembali.', true); er.ditangani = true; }
@@ -1458,6 +1507,7 @@ const ROUTES = [
   [/^\/panel\/pemeliharaan$/, pagePemeliharaan],
   [/^\/masuk$/, pageMasuk],
   [/^\/token$/, pageToken],
+  [/^\/bantuan$/, pageBantuan],
   [/^\/ganti-password$/, pageGantiPassword],
   [/^\/panel$/, pagePanel],
   [/^\/panel\/tambah$/, pageTambah],
@@ -1586,7 +1636,7 @@ function renderFooter() {
   const kolom = [`<div><h2>Jelajah</h2><a href="#/direktori">Direktori pesantren</a><a href="#/statistik">Pesantren dalam angka</a><a href="#/sebaran">Sebaran provinsi</a></div>`];
   if (c.tampil_provinsi) kolom.push(`<div><h2>Provinsi terbanyak</h2>${provTop.map(p => `<a href="#/direktori${qs({ provinsi: p.nama })}">${esc(p.nama)}</a>`).join('') || '<a href="#/direktori">Lihat direktori</a>'}</div>`);
   if (links) kolom.push(`<div><h2>${esc(c.kolom_judul || 'Tautan')}</h2>${links}</div>`);
-  kolom.push(`<div><h2>Pengelola</h2>${S.user ? (isStaff() ? '<a href="#/panel">Panel operator</a>' : '') + '<a href="#/ganti-password">Ganti password</a>' : '<a href="#/masuk">Masuk admin pesantren</a>'}</div>`);
+  kolom.push(`<div><h2>Pengelola</h2>${S.user ? (isStaff() ? '<a href="#/panel">Panel operator</a>' : '') + '<a href="#/ganti-password">Ganti password</a>' : '<a href="#/masuk">Masuk admin pesantren</a>'}<a href="#/bantuan">Bantuan admin pesantren</a></div>`);
   f.innerHTML = `<div class="wrap foot-atas" style="grid-template-columns:1.6fr repeat(${kolom.length},minmax(0,1fr))">
     <div><h2>${esc(judulSitus())}</h2>${c.deskripsi ? `<p>${esc(c.deskripsi)}</p>` : ''}${kontak ? `<div class="foot-kontak">${kontak}</div>` : ''}${sosial ? `<div class="foot-sosial-blok"><h3>Ikuti kami</h3><div class="foot-sosial">${sosial}</div></div>` : ''}</div>
     ${kolom.join('')}
@@ -2169,6 +2219,63 @@ async function pageProfil({ el, args, ok }) {
 }
 
 /* ====================================================================
+   BANTUAN: tanya jawab masalah yang sering terjadi (publik)
+   ==================================================================== */
+const FAQ = [
+  ['Masuk dengan token', [
+    ['Token dikatakan "tidak dikenal"', '<p>Periksa penulisannya. Token terdiri dari <b>12 huruf dan angka</b> (contoh ABCD-EFGH-JKLM). Huruf besar atau kecil tidak berpengaruh, dan tanda hubung terisi otomatis.</p><ul><li>Token tidak pernah memuat huruf I dan O, serta angka 0 dan 1. Jadi bila ada karakter yang mirip, kemungkinan besar Anda salah baca.</li><li>Salin dari pesan WhatsApp, bukan diketik ulang. Pastikan tidak ada spasi di depan atau belakang.</li><li>Salah berkali-kali dari satu perangkat membuat percobaan dikunci <b>15 menit</b>. Tunggu, lalu coba lagi.</li></ul>'],
+    ['Token kedaluwarsa atau sudah dicabut', '<p>Token berlaku terbatas (biasanya 7 hari). Hubungi LP2 PPM atau operator wilayah Anda untuk dibuatkan token baru. Token baru otomatis membuat token lama tidak berlaku, jadi pakai yang paling baru.</p>'],
+    ['Apa yang diisi setelah token diterima', '<p>Isi <b>nama admin, nama pondok, email, satu nomor WA aktif, dan password</b>. Setelah dikirim, LP2 PPM memeriksa lalu menyetujui. Anda baru bisa masuk dengan email dan password tersebut setelah disetujui.</p>'],
+    ['Sudah mengirim data, bagaimana tahu sudah disetujui?', '<p>Buka lagi halaman <a href="#/token">Masuk dengan token</a>, masukkan token yang sama, lalu tekan <b>Periksa status</b>. Bila sudah disetujui, masuklah lewat <a href="#/masuk">halaman masuk</a> dengan email dan password Anda. Persetujuan dilakukan manual oleh LP2 PPM, jadi bisa butuh waktu.</p>'],
+    ['Pengajuan saya ditolak', '<p>Buka lagi halaman token. Alasan penolakan ditampilkan di sana. Perbaiki datanya lalu kirim ulang dengan token yang sama.</p>'],
+    ['"Email ini tidak dapat dipakai untuk pendaftaran"', '<p>Email tersebut sudah terdaftar atau sedang diajukan oleh pondok lain. Pakai email lain yang aktif dan Anda kuasai.</p>'],
+    ['Password ditolak', '<p>Password minimal <b>10 karakter</b>, memuat huruf dan angka, dan tidak mudah ditebak. Hindari bagian dari email, kata umum seperti "password", atau angka berurutan (123456). Contoh pola yang baik: gabungan beberapa kata dan angka yang hanya Anda ingat.</p>'],
+    ['Nomor WA ditolak', '<p>Isi <b>satu</b> nomor saja, contoh 0812 3456 7890. Jangan memakai dua nomor atau tanda lain.</p>']
+  ]],
+  ['Masuk dan akun', [
+    ['Lupa password', '<p>Hubungi operator LP2 PPM untuk meminta reset. Setelah direset, Anda akan diminta membuat password baru saat masuk.</p>'],
+    ['"Terlalu banyak percobaan gagal"', '<p>Tunggu <b>15 menit</b> lalu coba lagi. Periksa dulu apakah email dan password sudah benar dan tombol Caps Lock mati.</p>'],
+    ['"Sesi berakhir" atau tiba-tiba diminta masuk lagi', '<p>Sesi masuk berlaku <b>8 jam</b>. Masuk kembali. Isian yang belum sempat disimpan di formulir ubah data biasanya tetap tersimpan sebagai draf di browser yang sama.</p>']
+  ]],
+  ['Mengisi dan mengubah data pondok', [
+    ['Setelah disimpan, apakah data langsung tampil?', '<p>Data tersimpan, lalu <b>menunggu verifikasi</b> operator LP2 PPM. Status "Menunggu verifikasi" pada profil pondok adalah hal normal.</p>'],
+    ['Gagal menyimpan atau koneksi terputus', '<p>Jangan menutup halaman. Isian Anda tersimpan sebagai <b>draf di browser</b> dan ditandai "Draf, belum disimpan". Sambungkan kembali internet, lalu tekan simpan lagi. Draf hanya ada di perangkat dan browser yang sama.</p>'],
+    ['Tombol simpan berputar lama', '<p>Tunggu sampai 30 detik dan <b>jangan menekan berkali-kali</b>. Saat banyak admin menyimpan bersamaan, tiap permintaan antre. Setelah itu buka profil pondok untuk memastikan data sudah masuk, baru simpan ulang bila belum.</p>'],
+    ['Cara mengisi lokasi (Google Maps)', '<ol><li>Buka Google Maps di HP, cari lokasi pondok, tekan lama titik yang tepat.</li><li>Tekan <b>Bagikan</b>, lalu <b>Salin link</b>.</li><li>Tempel di kolom Link Maps/GPS. Bisa juga menulis koordinat langsung, contoh: -7.9797, 112.6304.</li></ol><p>Titik akan muncul di peta setelah tautan diproses. Bila belum muncul, LP2 PPM akan memeriksanya. Menulis koordinat langsung adalah cara paling pasti.</p>'],
+    ['Ukuran berkas yang diunggah', '<p>Berkas maksimal <b>8 MB</b>. Bila terlalu besar, kecilkan foto atau dokumen lewat aplikasi galeri atau pengompres PDF lalu unggah ulang.</p>'],
+    ['Nomor NSP dan NRPM', '<p>NSP diisi <b>12 digit angka</b>. Kosongkan bila belum punya. NRPM diisi oleh operator LP2 PPM.</p>'],
+    ['Ada data yang salah dan tidak bisa saya ubah', '<p>Beberapa kolom hanya bisa diubah operator. Hubungi LP2 PPM dengan menyebut nama pondok, ID pondok (PSN-…), dan data yang perlu dibetulkan.</p>']
+  ]],
+  ['Masalah teknis', [
+    ['Situs tidak bisa dibuka', '<ul><li>Coba pindah jaringan: dari Wi-Fi ke data seluler, atau sebaliknya. Beberapa jaringan kantor atau kampus memblokir alamat tertentu.</li><li>Pakai Chrome versi terbaru.</li><li>Bila hanya gagal di satu jaringan, ubah DNS perangkat ke 8.8.8.8 dan 1.1.1.1, atau aktifkan Secure DNS di pengaturan Chrome.</li><li>Pastikan alamat diketik benar: pesantren.muhammadiyah.or.id</li></ul>'],
+    ['Muncul "Server sedang ramai" atau "tidak dapat terhubung"', '<p>Aplikasi sudah mengulang otomatis beberapa kali. Bila tetap gagal, <b>tunggu 10 sampai 20 detik</b> lalu coba lagi. Saat banyak admin masuk serentak (misalnya saat bimbingan teknis), antrean bisa penuh sesaat. Jangan menekan tombol berulang kali.</p>'],
+    ['Halaman kosong, tidak termuat, atau tampil aneh', '<ul><li>Muat ulang halaman (tarik layar ke bawah di HP).</li><li>Bila tautan dibuka dari dalam WhatsApp, buka lewat <b>Chrome</b>: tekan titik tiga lalu "Buka di browser".</li><li>Matikan mode hemat data atau penghemat kuota di browser.</li><li>Coba tab penyamaran bila dicurigai ada data lama yang tersangkut.</li></ul>'],
+    ['Data yang tampil terasa belum yang terbaru', '<p>Tampilan disimpan di browser maksimal 5 menit agar cepat. Tekan <b>Perbarui data</b> di bagian paling bawah halaman.</p>'],
+    ['Halaman bertuliskan "Sedang dalam pemeliharaan"', '<p>Sistem sedang diperbarui. Data Anda aman. Tunggu beberapa saat lalu tekan <b>Muat ulang</b>.</p>'],
+    ['Peta dasar tidak tampil', '<p>Biasanya karena koneksi lambat. Daftar pondok tetap bisa dipakai. Muat ulang halaman setelah koneksi membaik.</p>']
+  ]]
+];
+async function pageBantuan({ el }) {
+  document.title = 'Bantuan — ' + judulSitus();
+  const f = (S.cfg && S.cfg.footer) || {};
+  const kontak = [f.telepon ? `<a href="tel:${esc(f.telepon.replace(/[^\d+]/g, ''))}">${esc(f.telepon)}</a>` : '', f.email ? `<a href="mailto:${esc(f.email)}">${esc(f.email)}</a>` : ''].filter(Boolean).join(' · ');
+  el.innerHTML = `<div class="wrap bantuan">
+    <h1>Bantuan untuk admin pesantren</h1>
+    <p class="muted" style="margin-top:6px;max-width:68ch">Jawaban untuk masalah yang paling sering terjadi saat masuk dan mengisi data. Bila belum terjawab, hubungi LP2 PPM.</p>
+    <div class="bantuan-cari"><label class="sr" for="bt-q">Cari bantuan</label><input id="bt-q" type="search" placeholder="Cari, misalnya: token, password, simpan, peta" autocomplete="off"></div>
+    <div id="bt-isi">${FAQ.map(([judul, daftar]) => `<section class="bantuan-grup"><h2>${esc(judul)}</h2><div class="faq-daftar">${daftar.map(([t, j]) => `<details class="faq"><summary>${esc(t)}</summary><div class="faq-isi">${j}</div></details>`).join('')}</div></section>`).join('')}</div>
+    <p id="bt-kosong" class="bantuan-kosong" hidden>Tidak ada yang cocok. Coba kata lain, atau hubungi LP2 PPM.</p>
+    <div class="info bantuan-kontak"><b>Belum terjawab?</b><div>Hubungi operator LP2 PPM dan sertakan: <b>nama pondok</b>, <b>ID pondok</b> (PSN-…), <b>jam kejadian</b>, dan <b>tangkapan layar</b> pesan yang muncul.${kontak ? '<br>' + kontak : ''}</div></div></div>`;
+  const q = $('#bt-q', el);
+  q.addEventListener('input', () => {
+    const k = q.value.trim().toLowerCase(); let ada = 0;
+    $$('.faq', el).forEach(d => { const cocok = !k || d.textContent.toLowerCase().indexOf(k) >= 0; d.hidden = !cocok; if (cocok) ada++; if (k && cocok) d.open = true; else if (!k) d.open = false; });
+    $$('.bantuan-grup', el).forEach(g => { g.hidden = !$$('.faq:not([hidden])', g).length; });
+    $('#bt-kosong', el).hidden = !k || ada > 0;
+  });
+}
+
+/* ====================================================================
    MASUK & GANTI PASSWORD
    ==================================================================== */
 async function pageMasuk({ el }) {
@@ -2182,7 +2289,7 @@ async function pageMasuk({ el }) {
       <div class="fl"><label for="m-pw">Password</label><input id="m-pw" type="password" autocomplete="current-password" required></div>
       <div id="m-err" class="galat" role="alert" style="margin:0;display:none"></div>
       <button class="btn" type="submit">Masuk</button>
-      <p class="kecil muted">Lupa password? Minta operator LP2 PPM untuk mereset akun Anda.</p>
+      <p class="kecil muted">Lupa password? Minta operator LP2 PPM untuk mereset akun Anda. <a href="#/bantuan">Bantuan</a></p>
     </form>
     <p class="kecil" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--garis)"><b>Admin pesantren baru?</b> Punya token undangan dari LP2 PPM? <a href="#/token">Masuk dengan token</a></p></div></div>`;
   $('#f-masuk').onsubmit = async e => {
@@ -2249,7 +2356,7 @@ async function pageToken({ el, ok }) {
         <div class="fl"><label for="tk">Token undangan</label><input id="tk" type="text" class="tokenbox" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="14"></div>
         <div id="tk-err" class="galat" role="alert" style="margin:0;${pesan ? '' : 'display:none'}">${esc(pesan || '')}</div>
         <button class="btn" type="submit">Lanjutkan</button>
-        <p class="kecil muted">Sudah punya akun? <a href="#/masuk">Masuk dengan email</a></p>
+        <p class="kecil muted">Sudah punya akun? <a href="#/masuk">Masuk dengan email</a>. Ada kendala? <a href="#/bantuan">Lihat bantuan</a></p>
       </form>`);
     const i = $('#tk'); i.addEventListener('input', () => { const v = FMT_TOKEN(i.value); if (v !== i.value) i.value = v; });
     i.focus();
@@ -2895,6 +3002,45 @@ function waLink(nomor, teks) {
   const d = String(nomor || '').split(' / ')[0].replace(/\D/g, '').replace(/^0/, '62');
   return d ? `https://wa.me/${d}?text=${encodeURIComponent(teks)}` : '';
 }
+/* ---- kirim token ke halaman Ambil Token (backend terpisah). Kunci operator diisi sekali per sesi tab, hanya disimpan di memori. ---- */
+const urlAmbilToken = () => new URL(CONFIG.TOKEN_PAGE, location.href).href;
+const urlBeranda = () => new URL('./', location.href).href;
+async function kirimAmbilToken(items, kunci, info) {
+  let baru = 0, ganti = 0; const tolak = [];
+  for (let i = 0; i < items.length; i += 50) {
+    if (info) info(`Mengirim ${Math.min(i + 50, items.length)} dari ${items.length}…`);
+    let j = null, galat = null;
+    for (let u = 0; u < 3 && !j; u++) {
+      try {
+        const res = await fetch(CONFIG.TOKEN_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'impor', kunci, baris: items.slice(i, i + 50) }) });
+        j = await res.json(); galat = null;
+      } catch (e) { galat = e; j = null; if (u < 2) await new Promise(r => setTimeout(r, 1400 * (u + 1))); }
+    }
+    if (!j) throw new Error(galat && galat instanceof SyntaxError ? 'Server Ambil Token sedang ramai. Tekan Kirim lagi sebentar lagi.' : 'Tidak dapat terhubung ke halaman Ambil Token. Periksa koneksi lalu tekan Kirim lagi.');
+    if (!j.ok) { const er = new Error(j.error || 'Gagal mengirim.'); er.code = j.code; throw er; }
+    baru += j.data.baru; ganti += j.data.diganti; j.data.ditolak.forEach(x => tolak.push((x.id || 'baris ' + x.no) + ': ' + x.alasan));
+  }
+  return { baru, ganti, tolak };
+}
+const blokAmbilToken = () => '<div class="at-blok"><div class="at-judul">Halaman Ambil Token</div><div id="at-isi"></div></div>';
+function pasangAmbilToken(d, items) {
+  const isi = $('#at-isi', d); if (!isi) return;
+  const tanpaWa = items.filter(o => !o.penerima_wa).length;
+  const tampilKunci = pesan => {
+    isi.innerHTML = `<p class="kecil muted">Kirim token ini ke halaman Ambil Token supaya admin pondok bisa mengambilnya sendiri. Kunci operator cukup diisi sekali; berikutnya terkirim otomatis.</p>${pesan ? `<div class="galat" role="alert" style="margin:8px 0 0">${esc(pesan)}</div>` : ''}<div class="at-baris"><input id="at-k" type="password" autocomplete="off" placeholder="Kunci operator" aria-label="Kunci operator Ambil Token"><button class="btn kecil" type="button" id="at-kirim">Kirim</button></div>`;
+    const k = $('#at-k', d);
+    $('#at-kirim', d).onclick = () => { const v = k.value.trim(); if (!v) { k.focus(); return; } S.kunciTok = v; jalan(); };
+    k.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#at-kirim', d).click(); } };
+  };
+  const jalan = async () => {
+    isi.innerHTML = '<p class="kecil"><span class="putar-kecil" aria-hidden="true"></span> <span id="at-st">Mengirim ke halaman Ambil Token…</span></p>';
+    try {
+      const r = await kirimAmbilToken(items, S.kunciTok, t => { const x = $('#at-st', d); if (x) x.textContent = t; });
+      isi.innerHTML = `<div class="info" role="status" style="margin:0"><b>Terkirim ke halaman Ambil Token:</b> ${r.baru} baru${r.ganti ? `, ${r.ganti} diganti` : ''}${r.tolak.length ? `, ${r.tolak.length} ditolak` : ''}.${tanpaWa ? ` ${tanpaWa} pondok tanpa nomor WA tidak bisa mengambil sendiri.` : ''}</div>${r.tolak.length ? `<p class="kecil" style="margin-top:6px">${esc(r.tolak.slice(0, 5).join('; '))}</p>` : ''}`;
+    } catch (e) { if (e.code === 401 || e.code === 429) S.kunciTok = ''; tampilKunci(e.message); }
+  };
+  if (S.kunciTok) jalan(); else tampilKunci();
+}
 function pesanUndangan(nama, token, kadaluarsa) {
   const alamat = location.origin + location.pathname + '#/token';
   return `Assalamualaikum. Berikut token undangan admin ${nama} di ${judulSitus()}.\nToken: ${token}\nBuka ${alamat} lalu isi data admin dan nomor WA Anda. Token berlaku sampai ${String(kadaluarsa).slice(0, 10)}.`;
@@ -2924,6 +3070,7 @@ function undanganHtml(list, provinsi) {
         <p class="muted kecil" style="margin:0;max-width:62ch">Kirim token lewat WA ke pengurus pondok. Pengajuan masuk ke daftar di bawah: cocokkan nomor WA, lalu setujui.</p>
         <div class="und-alat"><button class="btn sek kecil" type="button" data-buka="und-p1" aria-expanded="${buka === 'und-p1'}" aria-controls="und-p1">Buat token satu pesantren</button><button class="btn sek kecil" type="button" data-buka="und-p2" aria-expanded="${buka === 'und-p2'}" aria-controls="und-p2">Buat token massal</button></div>
       </div>
+      <div class="und-tautan"><span class="muted kecil">Halaman ambil token untuk admin:</span> <a class="kecil" href="${esc(urlAmbilToken())}" target="_blank" rel="noopener noreferrer">${esc(urlAmbilToken())}</a><button class="btn sek kecil" type="button" data-at="tautan">Salin tautan</button><button class="btn sek kecil" type="button" data-at="grup">Salin pesan untuk grup WA</button></div>
       <div class="und-panel" id="und-p1" ${buka === 'und-p1' ? '' : 'hidden'}>
         <div class="grid-form" style="padding:0;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:end">
           <div class="fl ac" id="und-pes-bungkus"><label for="und-pes">Pesantren</label><input id="und-pes" type="text" placeholder="Ketik nama pesantren…" autocomplete="off"><input id="und-pes-id" type="hidden"></div>
@@ -3003,6 +3150,10 @@ function pasangUndangan(el, list, provinsi) {
 
   const salin = (t, m) => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(m), () => toast('Salin manual dari kotak kuning.', 'galat'));
 
+  $$('[data-at]', el).forEach(b => b.onclick = () => {
+    if (b.dataset.at === 'tautan') return salin(urlAmbilToken(), 'Tautan disalin.');
+    salin(`Assalamu'alaikum wr. wb.\nAdmin pondok yang belum punya akun di Data Pesantren Muhammadiyah, silakan ambil token undangan di:\n${urlAmbilToken()}\n\nLangkah:\n1. Cari nama pondok Anda.\n2. Isi 4 digit terakhir nomor WA yang terdaftar di LP2 PPM.\n3. Salin token, lalu tempel di ${urlBeranda()}#/token\n\nPerhatian: ambil hanya token pondok sendiri. Setiap pondok hanya punya 3 kali kesempatan membuka token.\nKendala? Lihat ${urlBeranda()}#/bantuan`, 'Pesan untuk grup disalin.');
+  });
   $('#und-buat').onclick = async () => {
     const er = $('#und-err'); er.style.display = 'none';
     if (!$('#und-pes-id').value) { er.textContent = 'Pilih pesantren dari daftar yang muncul saat Anda mengetik.'; er.style.display = 'block'; return; }
@@ -3013,8 +3164,9 @@ function pasangUndangan(el, list, provinsi) {
       const d = modal(`<div class="dlg-isi"><h2>Token undangan dibuat</h2><p>Untuk <b>${esc(r.nama_pesantren)}</b> (${esc(r.id_pesantren)}). Berlaku sampai ${esc(String(r.kadaluarsa).slice(0, 10))}.</p>
         <div class="rahasia tokenbox">${esc(r.token)}</div>
         ${r.penerima_wa ? `<p class="kecil">Penerima tercatat: ${esc(r.penerima_nama)}${r.penerima_nama ? ' · ' : ''}${esc(fmtWaDaftar(r.penerima_wa))}</p>` : '<p class="kecil muted">Penerima tidak dicatat, jadi pengajuan nanti tidak bisa dicocokkan otomatis.</p>'}
-        <p class="kecil muted">Token hanya tampil sekali dan tersimpan sebagai hash. Token lama untuk pesantren ini otomatis dicabut.</p></div>
+        <p class="kecil muted">Token hanya tampil sekali dan tersimpan sebagai hash. Token lama untuk pesantren ini otomatis dicabut.</p>${blokAmbilToken()}</div>
         <div class="dlg-aksi"><button class="btn sek" data-x="token">Salin token</button><button class="btn sek" data-x="pesan">Salin pesan undangan</button>${wl ? `<a class="btn sek" href="${esc(wl)}" target="_blank" rel="noopener noreferrer">Kirim lewat WA</a>` : ''}<button class="btn" data-x="tutup">Selesai</button></div>`);
+      pasangAmbilToken(d, [{ id_pesantren: r.id_pesantren, nama_pesantren: r.nama_pesantren, provinsi: '', kab_kota: '', token: r.token, berlaku_sampai: String(r.kadaluarsa).slice(0, 10), penerima_wa: r.penerima_wa || '' }]);
       d.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return; if (x.dataset.x === 'token') salin(r.token, 'Token disalin.'); else if (x.dataset.x === 'pesan') salin(pesan, 'Pesan undangan disalin.'); else d.close(); });
       d.addEventListener('close', () => render());
       lepas();
@@ -3052,10 +3204,11 @@ function pasangUndangan(el, list, provinsi) {
       return `<tr><td>${esc(o.nama_pesantren)}<div class="muted kecil">${esc(o.kab_kota)}</div></td><td><code style="font-weight:700;letter-spacing:.04em;white-space:nowrap">${esc(o.token)}</code></td><td>${o.penerima_wa ? `${esc(o.penerima_nama)}<div class="kecil">${esc(fmtWaDaftar(o.penerima_wa))}</div>` : '<span class="muted kecil">Tidak ada nomor di data</span>'}</td><td>${wl ? `<a class="btn sek kecil" href="${esc(wl)}" target="_blank" rel="noopener noreferrer">Kirim WA</a>` : ''}</td></tr>`; }).join('');
     const d = modal(`<div class="dlg-isi"><h2>${r.dibuat} token dibuat</h2>
       <p>${esc(prov)}. Berlaku sampai ${esc(tgl)}. ${r.dilewati ? `Dilewati: ${r.dilewati.sudah_akun} sudah punya akun, ${r.dilewati.token_berjalan} masih punya token berjalan.` : ''}${r.sisa ? ` Masih ada <b>${r.sisa}</b> pesantren lagi; klik Buat token massal sekali lagi setelah menyimpan daftar ini.` : ''}</p>
-      <div class="peringatan" style="margin:10px 0"><b>Token hanya tampil sekali.</b> Unduh daftar sekarang, kirim ke tiap penerima lewat WA pribadi (bukan grup), lalu hapus berkasnya.</div>
+      <div class="peringatan" style="margin:10px 0"><b>Token hanya tampil sekali.</b> Kirim ke halaman Ambil Token di bawah agar admin bisa mengambilnya sendiri. Unduh CSV hanya sebagai cadangan, lalu hapus berkasnya.</div>${blokAmbilToken()}
       <div class="tabel-bungkus" style="max-height:44vh;overflow:auto"><table class="tbl"><thead><tr><th>Pesantren</th><th>Token</th><th>Penerima</th><th></th></tr></thead><tbody>${baris}</tbody></table></div></div>
       <div class="dlg-aksi"><button class="btn sek" data-x="csv">Unduh daftar (CSV)</button><button class="btn" data-x="tutup">Selesai</button></div>`);
     d.classList.add('lebar');
+    pasangAmbilToken(d, r.item.map(o => ({ id_pesantren: o.id_pesantren, nama_pesantren: o.nama_pesantren, provinsi: o.provinsi, kab_kota: o.kab_kota, token: o.token, berlaku_sampai: tgl, penerima_wa: o.penerima_wa || '' })));
     d.addEventListener('click', e => {
       const x = e.target.closest('[data-x]'); if (!x) return;
       if (x.dataset.x === 'csv') {
