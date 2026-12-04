@@ -71,10 +71,32 @@ textarea{min-height:120px;font-family:var(--kode);font-size:.85rem}
 .mp-bar{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
 .mp-bar button{font:inherit;font-size:.9rem;font-weight:700;border:1px solid var(--garis);background:#fff;padding:6px 12px;border-radius:999px;cursor:pointer;color:var(--tinta2);min-height:36px}
 .mp-bar button[aria-pressed=true]{background:var(--h700);border-color:var(--h700);color:#fff}
-.mp-baris{border-top:1px solid var(--garis);padding:12px 0;display:grid;gap:8px;grid-template-columns:1fr 1fr}
-@media(max-width:700px){.mp-baris{grid-template-columns:1fr}}
-.mp-baris .nm{font-weight:700;overflow-wrap:anywhere}
-.mp-cari{grid-column:1/-1;background:var(--h50);border-radius:var(--r);padding:10px}
+.op.lebar{max-width:1160px}
+.mp-kepala{position:sticky;top:0;z-index:3;background:#fff;box-shadow:0 6px 8px -8px #0004}
+.mp-kepala .mp-bar{margin:0;padding:10px 0}
+.mp-kol,.mp-baris{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 230px;gap:2px 18px;align-items:start}
+.mp-kol{font-size:.85rem;font-weight:700;color:var(--tinta2);padding:8px 0;border-top:1px solid var(--garis)}
+.mp-baris{border-top:1px solid var(--garis);padding:12px 0;grid-template-rows:auto auto auto 1fr}
+.mp-baris>.f,.mp-baris>.s{overflow-wrap:anywhere}
+.mp-baris .r1{grid-row:1}.mp-baris .r2{grid-row:2}.mp-baris .r3{grid-row:3}
+.mp-baris .f{grid-column:1}.mp-baris .s{grid-column:2}
+.mp-baris .s.kosong{grid-row:1/4}
+.mp-baris .aksi{grid-column:3;grid-row:1/5;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.mp-baris .aksi .chips{display:flex;flex-wrap:wrap;gap:4px}
+.mp-baris .r1{font-weight:700}
+.mp-baris .r2{font-size:.92rem}
+.mp-baris .r3{font-size:.85rem;color:var(--tinta3)}
+.mp-cari{grid-column:1/-1;grid-row:5;background:var(--h50);border-radius:var(--r);padding:10px;margin-top:8px}
+@media(max-width:760px){
+  .mp-kol{display:none}
+  .mp-baris{grid-template-columns:1fr;grid-template-rows:none}
+  .mp-baris>*{grid-column:1!important;grid-row:auto!important}
+  .mp-baris [data-l]::before{content:attr(data-l);display:block;font-size:.72rem;font-weight:700;color:var(--tinta3);margin-top:6px}
+  .mp-baris .aksi{margin-top:8px;order:9}
+  .mp-baris .f.r1{order:1}.mp-baris .s.r1,.mp-baris .s.kosong{order:2}.mp-baris .f.r2{order:3}.mp-baris .s.r2{order:4}.mp-baris .f.r3{order:5}.mp-baris .s.r3{order:6}.mp-baris .mp-cari{order:10}
+  .mp-baris .s.r1,.mp-baris .s.r2{color:var(--h800)}
+  .mp-kepala{position:static;box-shadow:none}
+}
 .mp-cari button.pil{display:block;width:100%;text-align:left;font:inherit;background:#fff;border:1px solid var(--garis);border-radius:6px;padding:8px 10px;margin-top:6px;cursor:pointer}
 .mp-cari button.pil:hover{border-color:var(--h600)}
 .mode{display:flex;gap:6px;margin:14px 0 4px;flex-wrap:wrap}
@@ -329,7 +351,7 @@ function masukOp() {
   op.innerHTML = `<div class="kartu"><h2>Operator LP2 PPM</h2><p class="muted kecil" style="margin:4px 0 12px">Hanya untuk operator yang memegang kunci operator.</p>
     <label for="o-k">Kunci operator</label><input id="o-k" type="password" autocomplete="off"><div id="o-err" class="galat" role="alert" hidden></div>
     <div class="baris-aksi"><button class="btn" id="o-masuk" type="button">Masuk</button><button class="btn sek" id="o-tutup" type="button">Tutup</button></div></div>`;
-  $('#o-tutup').onclick = () => { op.hidden = true; };
+  $('#o-tutup').onclick = () => { op.hidden = true; op.classList.remove('lebar'); };
   const go = async () => { const lepas = sibuk($('#o-masuk'), 'Memeriksa…'); try { await api('daftar', { kunci: $('#o-k').value }); S.kunci = $('#o-k').value; panelOp(); } catch (e) { lepas(); const x = $('#o-err'); x.hidden = false; x.textContent = e.message; } };
   $('#o-masuk').onclick = go; $('#o-k').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
@@ -338,9 +360,9 @@ function panelOp(tab) {
   op.innerHTML = `<div class="kartu"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Operator LP2 PPM</h2><button class="btn sek kecil" id="o-keluar" type="button">Keluar</button></div>
     <div class="tab" role="tablist">${[['daftar', 'Daftar token'], ['kode', 'Kode bimtek'], ['impor', 'Impor token'], ['wa', 'Nomor WA'], ['log', 'Log']].map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('')}</div>
     <div id="o-isi"></div></div>`;
-  $('#o-keluar').onclick = () => { S.kunci = ''; op.hidden = true; op.innerHTML = ''; };
+  $('#o-keluar').onclick = () => { S.kunci = ''; op.hidden = true; op.innerHTML = ''; op.classList.remove('lebar'); };
   $$('[data-tab]', op).forEach(b => b.onclick = () => panelOp(b.dataset.tab));
-  ({ daftar: opDaftar, kode: opKode, impor: opImpor, wa: opWa, log: opLog })[tab]();
+  op.classList.toggle('lebar', tab === 'wa'); ({ daftar: opDaftar, kode: opKode, impor: opImpor, wa: opWa, log: opLog })[tab]();
 }
 function galatOp(e) { if (e.code === 401 || e.code === 429) { S.kunci = ''; masukOp(); const x = $('#o-err'); x.hidden = false; x.textContent = e.message; } else toast(e.message); }
 
@@ -659,12 +681,21 @@ function opWa() {
     const nB = R.filter(r => r.st === 'berkas').length;
     const bar = [['semua', 'Semua ' + R.length], ...(nB ? [['berkas', 'Dari berkas ' + nB]] : []), ['auto', 'Otomatis ' + c.auto], ['cek', 'Perlu dicek ' + c.cek], ['none', 'Belum cocok ' + c.none], ['sudah', 'Sudah terdaftar ' + R.filter(r => r.wst === 'sudah').length]];
     $('#w-hasil').innerHTML = `<div class="info" role="status"><b>${R.length} baris</b> dicocokkan dengan ${semua.length} pondok.${tanpaNomor ? ` ${tanpaNomor} baris tanpa nomor valid dilewati.` : ''}${ganda > 0 ? ` ${ganda} baris ganda digabung.` : ''} ${R.filter(r => r.wst === 'sudah').length ? ` ${R.filter(r => r.wst === 'sudah').length} baris nomornya <b>sudah terdaftar</b> di pondok tujuan dan tidak dicentang.` : ''} Hanya baris yang <b>dicentang</b> yang dikirim.</div>
-      <div class="mp-bar" role="group" aria-label="Saring">${bar.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${k === filter}">${n}</button>`).join('')}</div>
+      <div class="mp-kepala"><div class="mp-bar" role="group" aria-label="Saring">${bar.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${k === filter}">${n}</button>`).join('')}</div>
+      <div class="mp-kol" aria-hidden="true"><span>Data dari form</span><span>Pondok di sistem</span><span>Status dan tindakan</span></div></div>
       ${tampil.map(([r, i]) => {
         const o = r.id ? K.find(k => k.id === r.id) : null, ch = NOMOR_CHIP[r.st], wl = o ? detail(r.f, o).w : -1;
-        return `<div class="mp-baris" data-i="${i}"><div><div class="nm">${esc(r.nm || '(tanpa nama)')}</div><div class="muted kecil">${esc(r.wil)}${r.peng ? ' · ' + esc(r.peng) : ''}</div><div class="kecil" style="font-family:var(--kode)">${r.wa.map(esc).join(' / ')}</div></div>
-          <div><span class="chip ${ch[1]}">${ch[0]}</span>${chipWil(wl)}${o ? chipWa(r.wst) : ''}${o ? `<div class="kecil" style="margin-top:4px"><b>${esc(o.nama)}</b><br><span class="muted">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))} · ${esc(o.id)}${o.n_wa ? ' · ' + o.n_wa + ' nomor terdaftar' : ' · belum ada nomor'}</span></div>` : `<div class="kecil muted" style="margin-top:4px">${esc(r.cat || 'Belum ada pondok dengan wilayah yang cocok. Mungkin token pondok ini belum diimpor, atau pilih manual.')}</div>`}
-          <div style="margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sek kecil" data-ubah="${i}">${o ? 'Ubah' : 'Pilih pondok'}</button>${o ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:700"><input type="checkbox" data-ya="${i}" ${r.ya ? 'checked' : ''}> Kirim</label>` : ''}</div></div>
+        const lok = o ? [o.kab_kota, o.provinsi].filter(Boolean).join(', ') : '';
+        return `<div class="mp-baris" data-i="${i}">
+          <div class="f r1" data-l="Nama pondok (form)">${esc(r.nm || '(tanpa nama)')}</div>
+          <div class="f r2" data-l="Wilayah (form)">${esc(r.wil || '—')}</div>
+          <div class="f r3" data-l="Pengirim dan nomor">${r.peng ? esc(r.peng) + ' · ' : ''}<span style="font-family:var(--kode)">${r.wa.map(esc).join(' / ')}</span></div>
+          ${o ? `<div class="s r1" data-l="Nama pondok (sistem)">${esc(o.nama)}</div>
+          <div class="s r2" data-l="Lokasi (sistem)">${esc(lok || '—')}</div>
+          <div class="s r3" data-l="ID dan nomor terdaftar">${esc(o.id)} · ${o.n_wa ? o.n_wa + ' nomor terdaftar' : 'belum ada nomor'}</div>`
+          : `<div class="s kosong muted kecil" data-l="Pondok di sistem">${esc(r.cat || 'Belum ada pondok dengan wilayah yang cocok. Mungkin token pondok ini belum diimpor, atau pilih manual.')}</div>`}
+          <div class="aksi"><div class="chips"><span class="chip ${ch[1]}">${ch[0]}</span>${chipWil(wl)}${o ? chipWa(r.wst) : ''}</div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sek kecil" data-ubah="${i}">${o ? 'Ubah' : 'Pilih pondok'}</button>${o ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:700"><input type="checkbox" data-ya="${i}" ${r.ya ? 'checked' : ''}> Kirim</label>` : ''}</div></div>
           ${terbuka === i ? `<div class="mp-cari"><input type="search" data-q="${i}" placeholder="Cari nama pondok atau kota…" autocomplete="off"><div data-hasil="${i}">${saran(r)}</div></div>` : ''}</div>`;
       }).join('')}
       <div class="baris-aksi"><button class="btn" id="w-kirim" type="button" ${c.pakai ? '' : 'disabled'}>Tambahkan nomor (${c.pakai} pondok)</button><button class="btn sek" id="w-ekspor" type="button">Unduh Excel untuk koreksi</button></div>
