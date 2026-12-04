@@ -3102,7 +3102,7 @@ function undanganHtml(list, provinsi) {
       <div class="und-panel" id="und-p2" ${buka === 'und-p2' ? '' : 'hidden'}>
         <p class="kecil muted" style="margin:0 0 10px;max-width:70ch">Untuk semua pesantren di provinsi (atau satu kabupaten/kota) yang belum punya akun atau token berjalan. Nomor penerima diambil dari data pesantren. Maksimal 100 token sekali klik; klik lagi untuk melanjutkan.</p>
         <div class="grid-form" style="padding:0;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:end">
-          <div class="fl"><label for="und-m-prov">Provinsi</label><select id="und-m-prov"><option value="">Pilih provinsi…</option>${(provinsi || []).map(p => `<option>${esc(p.nilai)}</option>`).join('')}</select></div>
+          <div class="fl"><label for="und-m-prov">Provinsi</label><select id="und-m-prov"><option value="">Pilih provinsi…</option>${(provinsi || []).map(p => `<option value="${esc(p.nilai)}">${esc(p.nilai)}</option>`).join('')}</select></div>
           <div class="fl"><label for="und-m-kab">Kabupaten/kota (opsional)</label><select id="und-m-kab"><option value="">Semua kabupaten/kota</option></select></div>
           <div class="fl"><label for="und-m-hari">Masa berlaku</label><select id="und-m-hari">${opsiHari}</select></div>
           <button class="btn" type="button" id="und-m-buat">Buat token massal</button>
@@ -3142,13 +3142,13 @@ function undKartu(o) {
   </details>`;
 }
 
-function pasangUndangan(el, list, provinsi) {
+function pasangUndangan(el, list, provinsi, users) {
   pasangAutocomplete($('#und-pes-bungkus'), '#und-pes', '#und-pes-id');
   /* daftar dikelompokkan per status; yang sudah disetujui tidak tampil kecuali dipilih */
   const KEL = [['diajukan', 'Perlu persetujuan', x => x.status === 'diajukan'], ['aktif', 'Belum diisi', x => x.status === 'aktif'],
     ['disetujui', 'Disetujui', x => x.status === 'disetujui'], ['lain', 'Ditolak / dicabut / kedaluwarsa', x => ['ditolak', 'dicabut', 'kedaluwarsa'].includes(x.status)],
     ['semua', 'Semua', () => true]];
-  const PER = 25, provPes = S.undProvPes || {};
+  const PER = 25, provPes = S.undProvPes || {}, kabPes = S.undKabPes || {};
   if (!S.undTab || !KEL.some(k => k[0] === S.undTab)) S.undTab = list.some(x => x.status === 'diajukan') ? 'diajukan' : 'aktif';
   /* daftar dikelompokkan per provinsi dalam akordion yang tertutup secara bawaan */
   const terbuka = S.undBukaProv || (S.undBukaProv = new Set()), halGrup = {};
@@ -3183,13 +3183,34 @@ function pasangUndangan(el, list, provinsi) {
     $('#und-tutup-semua').onclick = () => { terbuka.clear(); $$('#und-daftar .und-grup[open]').forEach(d => { d.open = false; }); };
   };
   $('#und-f-cari').oninput = debounce(() => gambar(), 250);
-  const isiProv = () => gambar();
+  /* jumlah pondok per wilayah untuk pilihan token massal: total dan yang belum diundang (belum punya akun dan tanpa token berjalan) */
+  const sudahAkun = new Set((users || []).filter(u => u.role === 'admin_pondok' && u.id_pesantren).map(u => u.id_pesantren));
+  const berjalan = new Set(list.filter(x => ['diajukan', 'aktif', 'ditolak'].includes(x.status)).map(x => x.id_pesantren));
+  const hitung = ids => ({ total: ids.length, sisa: ids.filter(id => !sudahAkun.has(id) && !berjalan.has(id)).length });
+  const ang = n => Number(n).toLocaleString('id-ID');
+  const ketJml = j => !j.total ? 'tidak ada pondok' : `${ang(j.total)} pondok, ${j.sisa ? ang(j.sisa) + ' belum diundang' : 'semua sudah diundang'}`;
+  const labelJml = (nama, j) => `${nama} — ${ketJml(j)}`;
+  const normKab = t => String(t || '').toLowerCase().replace(/^(kabupaten|kab\.?)\s+/, '').replace(/\s+/g, ' ').trim();
+  const tanpaKota = t => normKab(t).replace(/^kota\s+/, '');
+  const labelProv = () => {
+    const sel = $('#und-m-prov'); if (!sel || !S.undProvPes) return;
+    const per = {}; Object.keys(provPes).forEach(id => { (per[provPes[id]] = per[provPes[id]] || []).push(id); });
+    [...sel.options].forEach(o => { if (o.value) o.textContent = labelJml(o.value, hitung(per[o.value] || [])); });
+  };
+  const labelKab = () => {
+    const pv = $('#und-m-prov').value, sel = $('#und-m-kab'); if (!pv || !S.undKabPes || sel.disabled) return;
+    const opsi = [...sel.options].filter(o => o.value), ids = Object.keys(provPes).filter(id => provPes[id] === pv), per = {};
+    ids.forEach(id => { const n = kabPes[id]; let o = opsi.find(x => normKab(x.dataset.nama) === normKab(n)); if (!o) { const c = opsi.filter(x => tanpaKota(x.dataset.nama) === tanpaKota(n)); if (c.length === 1) o = c[0]; } if (o) (per[o.value] = per[o.value] || []).push(id); });
+    opsi.forEach(o => { o.textContent = labelJml(o.dataset.nama, hitung(per[o.value] || [])); });
+    const j = hitung(ids), semua = sel.options[0]; if (semua && !semua.value) semua.textContent = 'Semua kabupaten/kota — ' + ketJml(j);
+  };
+  const isiProv = () => { labelProv(); labelKab(); gambar(); };
   if (S.undProvPes) isiProv();
   else (async () => {
     try {
       let h = 1, jh = 1;
-      do { const r = await api('list', { per_halaman: 200, halaman: h }); r.item.forEach(o => { provPes[o.id] = o.provinsi; }); jh = r.jumlah_halaman; h++; } while (h <= jh && h <= 10);
-      S.undProvPes = provPes; isiProv();
+      do { const r = await api('list', { per_halaman: 200, halaman: h }); r.item.forEach(o => { provPes[o.id] = o.provinsi; kabPes[o.id] = o.kab_kota; }); jh = r.jumlah_halaman; h++; } while (h <= jh && h <= 10);
+      S.undProvPes = provPes; S.undKabPes = kabPes; isiProv();
     } catch (e) { S.undProvGagal = true; gambar(); }
   })();
   gambar();
@@ -3233,13 +3254,13 @@ function pasangUndangan(el, list, provinsi) {
     if (!pv) return;
     sel.innerHTML = '<option value="">Memuat daftar kabupaten/kota…</option>'; sel.disabled = true;
     const selesai = tandaMuat(sel);
-    try { const l = await api('refKab', { provinsi: pv }); sel.innerHTML = '<option value="">Semua kabupaten/kota</option>' + l.map(x => `<option value="${esc(x.kode)}">${esc(x.nama)}</option>`).join(''); }
+    try { const l = await api('refKab', { provinsi: pv }); sel.innerHTML = '<option value="">Semua kabupaten/kota</option>' + l.map(x => `<option value="${esc(x.kode)}" data-nama="${esc(x.nama)}">${esc(x.nama)}</option>`).join(''); }
     catch (e) { sel.innerHTML = '<option value="">Semua kabupaten/kota (daftar gagal dimuat)</option>'; }
-    sel.disabled = false; selesai();
+    sel.disabled = false; selesai(); labelKab();
   };
   $('#und-m-buat').onclick = async () => {
     const er = $('#und-m-err'); er.style.display = 'none';
-    const prov = $('#und-m-prov').value, kabSel = $('#und-m-kab'), kab = kabSel.value, kabTeks = kab && kabSel.selectedOptions[0] ? kabSel.selectedOptions[0].textContent : '';
+    const prov = $('#und-m-prov').value, kabSel = $('#und-m-kab'), kab = kabSel.value, kabTeks = kab && kabSel.selectedOptions[0] ? kabSel.selectedOptions[0].dataset.nama || '' : '';
     if (!prov) { er.textContent = 'Pilih provinsi terlebih dahulu.'; er.style.display = 'block'; return; }
     if (!await konfirmasi('Buat token massal?', `Token dibuat untuk pesantren di ${kabTeks ? kabTeks + ', ' : ''}${prov} yang belum punya akun atau token berjalan (maksimal 100 sekali klik). Token hanya tampil sekali setelah ini, jadi unduh daftarnya.`, 'Buat token')) return;
     const b = $('#und-m-buat'); const lepas = sibuk(b, 'Membuat token…');
@@ -3355,7 +3376,7 @@ async function pagePengguna({ el, ok }) {
       <td class="nowrap">${pesanSaya(u) ? '<span class="muted kecil">Akun Anda</span>' : `<button class="btn sek kecil" type="button" data-reset="${esc(u.id_user)}" data-e="${esc(u.email)}">Reset password</button> <button class="btn ${u.aktif ? 'bahaya' : 'sek'} kecil" type="button" data-aktif="${esc(u.id_user)}" data-to="${u.aktif ? '0' : '1'}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button> <button class="btn bahaya kecil" type="button" data-hapus-akun="${esc(u.id_user)}" data-e="${esc(u.email)}" aria-label="Hapus akun ${esc(u.email)}">Hapus</button>`}</td></tr>`).join('')}
     </tbody></table></div></div>`;
   pasangAutocomplete($('#u-pes-bungkus'), '#u-pes', '#u-pes-id');
-  if (kelolaUnd) pasangUndangan(el, und, metaP.provinsi);
+  if (kelolaUnd) pasangUndangan(el, und, metaP.provinsi, users);
   const tg = () => {
     const r = $('#u-role').value;
     $('#u-pes-bungkus').style.display = r === 'admin_pondok' ? '' : 'none';
