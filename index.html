@@ -1010,7 +1010,7 @@ function logoGagal(img){const n=+(img.dataset.n||0);if(/warna\.png/.test(img.src
 const CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbyN-BU5NEqoHLYiQHMDKDDslPLs6JkIYzWcVPDPpeZZSOgaUYPcGJKlv4vFYlo5cvyE/exec',
   /* backend terpisah untuk halaman ambil-token.html (token yang bisa diambil sendiri oleh admin pondok) */
-  TOKEN_API_URL: 'https://script.google.com/macros/s/AKfycbytg1Kj3rUV8xSkCSLSr1Rw43BKh6VYj9ZZPqsYbsg1i3r9hVyTeOB2LBa9YkGUu2-7/exec',
+  TOKEN_API_URL: 'https://script.google.com/macros/s/AKfycbwVVcdreMabDGXKaiFF6qtgRDQ59nghcF9HfmbWnAoMDQ2ryhglNW8jkKjP8qGWs8vl/exec',
   TOKEN_PAGE: 'ambil-token.html'
 };
 
@@ -3007,14 +3007,14 @@ function waLink(nomor, teks) {
 /* ---- kirim token ke halaman Ambil Token (backend terpisah). Kunci operator diisi sekali per sesi tab, hanya disimpan di memori. ---- */
 const urlAmbilToken = () => new URL(CONFIG.TOKEN_PAGE, location.href).href;
 const urlBeranda = () => new URL('./', location.href).href;
-async function kirimAmbilToken(items, kunci, info) {
+async function kirimAmbilToken(items, info) {
   let baru = 0, ganti = 0; const tolak = [];
   for (let i = 0; i < items.length; i += 50) {
     if (info) info(`Mengirim ${Math.min(i + 50, items.length)} dari ${items.length}…`);
     let j = null, galat = null;
     for (let u = 0; u < 3 && !j; u++) {
       try {
-        const res = await fetch(CONFIG.TOKEN_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'impor', kunci, baris: items.slice(i, i + 50) }) });
+        const res = await fetch(CONFIG.TOKEN_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'impor', sesi: S.token, baris: items.slice(i, i + 50) }) });
         j = await res.json(); galat = null;
       } catch (e) { galat = e; j = null; if (u < 2) await new Promise(r => setTimeout(r, 1400 * (u + 1))); }
     }
@@ -3028,20 +3028,17 @@ const blokAmbilToken = () => '<div class="at-blok"><div class="at-judul">Halaman
 function pasangAmbilToken(d, items) {
   const isi = $('#at-isi', d); if (!isi) return;
   const tanpaWa = items.filter(o => !o.penerima_wa).length;
-  const tampilKunci = pesan => {
-    isi.innerHTML = `<p class="kecil muted">Kirim token ini ke halaman Ambil Token supaya admin pondok bisa mengambilnya sendiri. Kunci operator cukup diisi sekali; berikutnya terkirim otomatis.</p>${pesan ? `<div class="galat" role="alert" style="margin:8px 0 0">${esc(pesan)}</div>` : ''}<div class="at-baris"><input id="at-k" type="password" autocomplete="off" placeholder="Kunci operator" aria-label="Kunci operator Ambil Token"><button class="btn kecil" type="button" id="at-kirim">Kirim</button></div>`;
-    const k = $('#at-k', d);
-    $('#at-kirim', d).onclick = () => { const v = k.value.trim(); if (!v) { k.focus(); return; } S.kunciTok = v; jalan(); };
-    k.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#at-kirim', d).click(); } };
-  };
   const jalan = async () => {
     isi.innerHTML = '<p class="kecil"><span class="putar-kecil" aria-hidden="true"></span> <span id="at-st">Mengirim ke halaman Ambil Token…</span></p>';
     try {
-      const r = await kirimAmbilToken(items, S.kunciTok, t => { const x = $('#at-st', d); if (x) x.textContent = t; });
-      isi.innerHTML = `<div class="info" role="status" style="margin:0"><b>Terkirim ke halaman Ambil Token:</b> ${r.baru} baru${r.ganti ? `, ${r.ganti} diganti` : ''}${r.tolak.length ? `, ${r.tolak.length} ditolak` : ''}.${tanpaWa ? ` ${tanpaWa} pondok tanpa nomor WA tidak bisa mengambil sendiri.` : ''}</div>${r.tolak.length ? `<p class="kecil" style="margin-top:6px">${esc(r.tolak.slice(0, 5).join('; '))}</p>` : ''}`;
-    } catch (e) { if (e.code === 401 || e.code === 429) S.kunciTok = ''; tampilKunci(e.message); }
+      const r = await kirimAmbilToken(items, t => { const x = $('#at-st', d); if (x) x.textContent = t; });
+      isi.innerHTML = `<div class="info" role="status" style="margin:0"><b>Terkirim ke halaman Ambil Token:</b> ${r.baru} baru${r.ganti ? `, ${r.ganti} diganti` : ''}${r.tolak.length ? `, ${r.tolak.length} ditolak` : ''}.${tanpaWa ? ` ${tanpaWa} pondok tanpa nomor WA hanya bisa mengambil lewat kode bimtek.` : ''}</div>${r.tolak.length ? `<p class="kecil" style="margin-top:6px">${esc(r.tolak.slice(0, 5).join('; '))}</p>` : ''}`;
+    } catch (e) {
+      isi.innerHTML = `<div class="galat" role="alert" style="margin:0">${esc(e.message)}</div><div class="at-baris"><button class="btn kecil" type="button" id="at-kirim">Kirim ulang</button></div>`;
+      $('#at-kirim', d).onclick = jalan;
+    }
   };
-  if (S.kunciTok) jalan(); else tampilKunci();
+  jalan();
 }
 function pesanUndangan(nama, token, kadaluarsa) {
   const alamat = location.origin + location.pathname + '#/token';
