@@ -487,8 +487,8 @@ function detail(form,kand){
   return {s:Math.min(1,s),w};
 }
 function skor(form,kand){ return detail(form,kand).s; }
-function cari(form,kands,n){ return kands.map(k=>{ const d=detail(form,k); return {k,s:d.s,w:d.w}; }).sort((a,b)=>b.s-a.s).slice(0,n||5); }
-function klasifikasi(top){ const a=top[0]; if(!a||a.s<0.5) return 'none'; const b=top[1]; if(a.s>=0.85&&(!b||a.s-b.s>=0.08)) return 'auto'; return 'cek'; }
+function cari(form,kands,n){ return kands.map(k=>{ const d=detail(form,k); return {k,s:d.s,w:d.w}; }).sort((a,b)=>((b.w!==0)-(a.w!==0))||(b.s-a.s)).slice(0,n||5); }
+function klasifikasi(top){ const a=top[0]; if(!a||a.w===0||a.s<0.5) return 'none'; const b=top[1]; if(a.s>=0.85&&(!b||a.s-b.s>=0.08)) return 'auto'; return 'cek'; }
 function barisForm(nama,wilayah){ const t=tokens(nama), w=tokens(wilayah), ws=new Set(w); const st=t.filter(x=>!ws.has(x)); return {t,w,wt:normTeks(wilayah+' '+nama),wtok:tokens(wilayah+' '+nama),_s:st.length?st:t}; }
 const WIL_CHIP = { 2: ['Wilayah cocok (kab/kota)', ''], 1: ['Wilayah cocok (provinsi)', ''], 0: ['Wilayah berbeda', 'm'] };
 const chipWil = w => WIL_CHIP[w] ? `<span class="chip ${WIL_CHIP[w][1]}">${WIL_CHIP[w][0]}</span>` : '';
@@ -536,7 +536,7 @@ function opWa() {
       ${tampil.map(([r, i]) => {
         const o = r.id ? K.find(k => k.id === r.id) : null, ch = NOMOR_CHIP[r.st], wl = o ? detail(r.f, o).w : -1;
         return `<div class="mp-baris" data-i="${i}"><div><div class="nm">${esc(r.nm || '(tanpa nama)')}</div><div class="muted kecil">${esc(r.wil)}${r.peng ? ' · ' + esc(r.peng) : ''}</div><div class="kecil" style="font-family:var(--kode)">${r.wa.map(esc).join(' / ')}</div></div>
-          <div><span class="chip ${ch[1]}">${ch[0]}</span>${chipWil(wl)}${o ? `<div class="kecil" style="margin-top:4px"><b>${esc(o.nama)}</b><br><span class="muted">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))} · ${esc(o.id)}${o.n_wa ? ' · ' + o.n_wa + ' nomor terdaftar' : ' · belum ada nomor'}</span></div>` : '<div class="kecil muted" style="margin-top:4px">Belum ada pondok dipilih.</div>'}
+          <div><span class="chip ${ch[1]}">${ch[0]}</span>${chipWil(wl)}${o ? `<div class="kecil" style="margin-top:4px"><b>${esc(o.nama)}</b><br><span class="muted">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))} · ${esc(o.id)}${o.n_wa ? ' · ' + o.n_wa + ' nomor terdaftar' : ' · belum ada nomor'}</span></div>` : '<div class="kecil muted" style="margin-top:4px">Belum ada pondok dengan wilayah yang cocok. Mungkin token pondok ini belum diimpor, atau pilih manual.</div>'}
           <div style="margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sek kecil" data-ubah="${i}">${o ? 'Ubah' : 'Pilih pondok'}</button>${o ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:700"><input type="checkbox" data-ya="${i}" ${r.ya ? 'checked' : ''}> Kirim</label>` : ''}</div></div>
           ${terbuka === i ? `<div class="mp-cari"><input type="search" data-q="${i}" placeholder="Cari nama pondok atau kota…" autocomplete="off"><div data-hasil="${i}">${saran(r)}</div></div>` : ''}</div>`;
       }).join('')}
@@ -549,7 +549,7 @@ function opWa() {
     function pasangPil() { $$('.mp-cari .pil').forEach(b => b.onclick = () => { const r = R[terbuka]; r.id = b.dataset.id; r.ya = true; if (r.st === 'none') r.st = 'cek'; terbuka = -1; gambar(tanpaNomor, ganda); }); }
   }
   const pilBtn = (k, w) => `<button type="button" class="pil" data-id="${esc(k.id)}">${chipWil(w)}<b>${esc(k.nama)}</b><br><span class="muted kecil">${esc([k.kab_kota, k.provinsi].filter(Boolean).join(', '))} · ${esc(k.id)}</span></button>`;
-  const saran = r => r.top.length ? `<p class="kecil muted" style="margin:8px 0 0">Saran terdekat:</p>${r.top.filter(x => x.s >= 0.3).map(x => pilBtn(x.k, x.w)).join('') || '<p class="kecil muted">Tidak ada saran. Ketik untuk mencari.</p>'}` : '';
+  const saran = r => r.top.length ? `<p class="kecil muted" style="margin:8px 0 0">Saran terdekat (yang wilayahnya berbeda tidak disarankan):</p>${r.top.filter(x => x.s >= 0.3).map(x => pilBtn(x.k, x.w)).join('') || '<p class="kecil muted">Tidak ada saran. Ketik untuk mencari.</p>'}` : '';
   async function kirim() {
     const gab = {}; R.filter(r => r.ya && r.id).forEach(r => { (gab[r.id] = gab[r.id] || []).push(...r.wa); });
     const daftar = Object.keys(gab).map(id => ({ id, wa: Array.from(new Set(gab[id])).slice(0, 4).join(' / ') }));
