@@ -496,28 +496,111 @@ const WA_CHIP = { sudah: ['Nomor sudah terdaftar', ''], sebagian: ['Sebagian nom
 const chipWa = w => WA_CHIP[w] ? `<span class="chip ${WA_CHIP[w][1]}">${WA_CHIP[w][0]}</span>` : '';
 const NOMOR_CHIP = { auto: ['Otomatis', ''], berkas: ['Dari berkas', ''], cek: ['Perlu dicek', 'e'], none: ['Belum cocok', 'm'] };
 function pecahNomor(t) { const o = []; String(t || '').split(/[\/,;]|\s+dan\s+/i).forEach(x => { let d = x.replace(/\D/g, ''); if (d.startsWith('62')) d = '0' + d.slice(2); if (d.length >= 8 && d.length <= 15 && o.indexOf(d) < 0) o.push(d); }); return o; }
-function unduhCsv(nama, baris) {
-  const sel = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['\ufeff' + baris.map(r => r.map(sel).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-  a.download = nama; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
+/* --- Excel (.xlsx) tanpa pustaka luar: tulis (zip tanpa kompresi) dan baca (zip + DecompressionStream) --- */
+const XL = (() => {
+  const enc = new TextEncoder();
+  const T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zip(files) {
+    const parts = [], cen = []; let off = 0;
+    files.forEach(([name, text]) => {
+      const nm = enc.encode(name), data = enc.encode(text), c = crc(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint32(14, c, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+      parts.push(new Uint8Array(h.buffer), nm, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+      ch.setUint32(16, c, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+      cen.push(new Uint8Array(ch.buffer), nm);
+      off += 30 + nm.length + data.length;
+    });
+    const cl = cen.reduce((t, x) => t + x.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cl, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  const x = v => String(v == null ? '' : v).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const kolom = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  /* sheets: [{nama, baris:[[...]], lebar:[..], ubah:[indeks kolom yang diisi operator], pilihan:{indeks:['ya','tidak']}}] */
+  function buat(sheets) {
+    const ws = sheets.map(sh => {
+      const n = sh.baris.length, m = sh.baris[0].length, ubah = new Set(sh.ubah || []);
+      const rows = sh.baris.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => `<c r="${kolom(j)}${i + 1}" t="inlineStr" s="${i === 0 ? (ubah.has(j) ? 3 : 1) : ubah.has(j) ? 2 : 0}"><is><t xml:space="preserve">${x(v)}</t></is></c>`).join('')}</row>`).join('');
+      const dv = Object.keys(sh.pilihan || {}).map(j => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${kolom(+j)}2:${kolom(+j)}${Math.max(n, 2)}"><formula1>"${sh.pilihan[j].join(',')}"</formula1></dataValidation>`);
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${(sh.lebar || []).map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData><autoFilter ref="A1:${kolom(m - 1)}${n}"/>${dv.length ? `<dataValidations count="${dv.length}">${dv.join('')}</dataValidations>` : ''}</worksheet>`;
+    });
+    const files = [
+      ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${ws.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+      ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh, i) => `<sheet name="${x(sh.nama)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${ws.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${ws.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9EAD3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFD966"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/><xf numFmtId="49" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`]
+    ];
+    ws.forEach((w, i) => files.push([`xl/worksheets/sheet${i + 1}.xml`, w]));
+    return zip(files);
+  }
+  async function unzip(buf) {
+    const b = new Uint8Array(buf), d = new DataView(buf), out = {};
+    let e = -1; for (let i = b.length - 22; i >= Math.max(0, b.length - 66000); i--) if (d.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('Berkas Excel tidak terbaca. Simpan ulang sebagai .xlsx atau .csv.');
+    const n = d.getUint16(e + 10, true); let p = d.getUint32(e + 16, true);
+    const dec = new TextDecoder();
+    for (let k = 0; k < n; k++) {
+      const met = d.getUint16(p + 10, true), cs = d.getUint32(p + 20, true), nl = d.getUint16(p + 28, true), el = d.getUint16(p + 30, true), cl = d.getUint16(p + 32, true), lo = d.getUint32(p + 42, true);
+      const name = dec.decode(b.subarray(p + 46, p + 46 + nl)); p += 46 + nl + el + cl;
+      if (!/^(xl\/workbook\.xml|xl\/_rels\/workbook\.xml\.rels|xl\/sharedStrings\.xml|xl\/worksheets\/[^/]+\.xml)$/.test(name)) continue;
+      const ds = lo + 30 + d.getUint16(lo + 26, true) + d.getUint16(lo + 28, true), raw = b.subarray(ds, ds + cs);
+      if (met === 0) out[name] = dec.decode(raw);
+      else if (met === 8) { if (typeof DecompressionStream === 'undefined') throw new Error('Peramban ini belum bisa membaca Excel. Gunakan Chrome/Edge terbaru atau simpan sebagai CSV.'); out[name] = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+    }
+    return out;
+  }
+  /* baca sheet pertama menjadi array objek (judul kolom huruf kecil), sama seperti parseCsv */
+  async function baca(file) {
+    const f = await unzip(await file.arrayBuffer()), P = s => new DOMParser().parseFromString(s, 'application/xml');
+    const tx = el => [...el.getElementsByTagName('t')].map(t => t.textContent).join('');
+    const ss = f['xl/sharedStrings.xml'] ? [...P(f['xl/sharedStrings.xml']).getElementsByTagName('si')].map(tx) : [];
+    let path = 'xl/worksheets/sheet1.xml';
+    if (f['xl/workbook.xml'] && f['xl/_rels/workbook.xml.rels']) {
+      const sh = P(f['xl/workbook.xml']).getElementsByTagName('sheet')[0], rid = sh && (sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+      const rel = [...P(f['xl/_rels/workbook.xml.rels']).getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === rid);
+      if (rel) { const t = rel.getAttribute('Target').replace(/^\//, ''); path = t.startsWith('xl/') ? t : 'xl/' + t; }
+    }
+    if (!f[path]) throw new Error('Sheet pertama tidak ditemukan di berkas Excel.');
+    const idx = r => { const m = /^([A-Z]+)/.exec(r || ''); if (!m) return -1; let n = 0; for (const c of m[1]) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
+    const grid = [...P(f[path]).getElementsByTagName('row')].map(row => { const r = []; let auto = 0;
+      [...row.getElementsByTagName('c')].forEach(c => { const j = c.getAttribute('r') ? idx(c.getAttribute('r')) : auto; auto = j + 1; const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+        r[j] = t === 's' ? (ss[+(v && v.textContent)] || '') : t === 'inlineStr' ? tx(c) : t === 'b' ? (v && v.textContent === '1' ? 'TRUE' : 'FALSE') : (v ? v.textContent : ''); });
+      return Array.from(r, v => v == null ? '' : String(v)); }).filter(r => r.some(v => v.trim()));
+    if (!grid.length) return [];
+    const h = grid[0].map(v => v.trim().toLowerCase());
+    return grid.slice(1).map(row => { const o = {}; h.forEach((k, i) => { if (k) o[k] = (row[i] || '').trim(); }); return o; });
+  }
+  return { buat, baca };
+})();
+function unduhBlob(nama, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+
 function opWa() {
   const isi = $('#o-isi');
   isi.innerHTML = `<div class="info" style="margin-top:0">Unggah berkas nomor WA admin pondok dari tim LP2 PP (ekspor Google Form dalam CSV). Aplikasi mencocokkan nama pondok <b>beserta wilayahnya</b> (kab/kota dan provinsi) secara otomatis, dan baris dengan wilayah berbeda tidak pernah masuk Otomatis; yang kurang pas dapat dipilih manual. Nomor ditambahkan ke nomor lama, bukan menggantinya. Hanya pondok yang <b>sudah diimpor tokennya</b> yang bisa dicocokkan.</div>
-    <label for="w-f" style="margin-top:12px">Berkas CSV atau TSV</label><input id="w-f" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+    <label for="w-f" style="margin-top:12px">Berkas Excel (.xlsx), CSV, atau TSV</label><input id="w-f" type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
     <label for="w-t" style="margin-top:12px">Atau tempel isinya</label><textarea id="w-t" spellcheck="false" placeholder="Timestamp, Nama, Asal Wilayah, Nama Pesantren, Nomor WA Operator, Email Pesantren, …"></textarea>
     <p class="bantu">Kolom yang dipakai: <b>Nama Pesantren</b>, <b>Asal Wilayah</b>, <b>Nomor WA</b>, dan <b>Nama</b> (opsional). Email dan tautan surat tugas tidak dibaca dan tidak dikirim ke server.</p>
-    <p class="bantu">Berkas hasil <b>Unduh hasil pencocokan</b> yang sudah dikoreksi juga bisa diunggah di sini. Bila ada kolom <b>id_pesantren</b>, pondok diambil langsung dari kolom itu, tanpa dicocokkan ulang.</p>
+    <p class="bantu">Berkas hasil <b>Unduh Excel</b> yang sudah dikoreksi juga bisa diunggah di sini. Bila ada kolom <b>id_pesantren</b>, pondok diambil langsung dari kolom itu, tanpa dicocokkan ulang.</p>
     <div id="w-err" class="galat" role="alert" hidden></div>
     <div class="baris-aksi"><button class="btn" id="w-cek" type="button">Cocokkan</button></div><div id="w-hasil"></div>`;
   let semua = [], K = [], R = [], filter = 'semua', terbuka = -1;
   const err = t => { const e = $('#w-err'); e.hidden = !t; e.textContent = t || ''; };
-  $('#w-f').onchange = async e => { const f = e.target.files[0]; if (f) { $('#w-t').value = await f.text(); $('#w-cek').click(); } };
+  let barisXl = null;
+  $('#w-t').addEventListener('input', () => { barisXl = null; });
+  $('#w-f').onchange = async e => { const f = e.target.files[0]; if (!f) return; err();
+    if (/\.xlsx$/i.test(f.name)) { try { barisXl = await XL.baca(f); $('#w-t').value = `(Berkas Excel: ${f.name}, ${barisXl.length} baris. Ketik di sini untuk menempel data lain.)`; } catch (x) { barisXl = null; e.target.value = ''; return err(x.message); } }
+    else { barisXl = null; $('#w-t').value = await f.text(); }
+    e.target.value = ''; $('#w-cek').click(); };
   const namaLengkap = o => `${o.nama}${o.kab_kota || o.provinsi ? ' — ' + [o.kab_kota, o.provinsi].filter(Boolean).join(', ') : ''}`;
   const kol = (o, ...kunci) => { const ks = Object.keys(o); for (const x of kunci) for (const k of ks) if (k.includes(x)) return o[k]; return ''; };
   $('#w-cek').onclick = async () => {
-    err(); const b = $('#w-cek'), rows = parseCsv($('#w-t').value);
+    err(); const b = $('#w-cek'), rows = barisXl || parseCsv($('#w-t').value);
     if (!rows.length) return err('Berkas kosong atau tidak terbaca.');
     const h = Object.keys(rows[0]);
     if (!h.some(k => k.includes('nama pesantren') || k.includes('nama pondok')) || !h.some(k => /wa|hp|telepon|telp/.test(k))) return err('Kolom "Nama Pesantren" dan "Nomor WA" tidak ditemukan. Pastikan baris pertama berisi judul kolom.');
@@ -567,13 +650,13 @@ function opWa() {
           <div style="margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sek kecil" data-ubah="${i}">${o ? 'Ubah' : 'Pilih pondok'}</button>${o ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:700"><input type="checkbox" data-ya="${i}" ${r.ya ? 'checked' : ''}> Kirim</label>` : ''}</div></div>
           ${terbuka === i ? `<div class="mp-cari"><input type="search" data-q="${i}" placeholder="Cari nama pondok atau kota…" autocomplete="off"><div data-hasil="${i}">${saran(r)}</div></div>` : ''}</div>`;
       }).join('')}
-      <div class="baris-aksi"><button class="btn" id="w-kirim" type="button" ${c.pakai ? '' : 'disabled'}>Tambahkan nomor (${c.pakai} pondok)</button><button class="btn sek" id="w-ekspor" type="button">Unduh hasil pencocokan (CSV)</button><button class="btn sek" id="w-ekspor-p" type="button">Unduh daftar pondok (CSV)</button></div>
-      <p class="bantu">Untuk koreksi lewat berkas: unduh hasil pencocokan, ubah kolom <b>id_pesantren</b> dan <b>kirim</b> (ya/tidak) di Excel atau Google Sheets, simpan sebagai CSV, lalu unggah kembali di atas. Daftar pondok membantu mencari ID yang benar.</p><div id="w-sel"></div>`;
+      <div class="baris-aksi"><button class="btn" id="w-kirim" type="button" ${c.pakai ? '' : 'disabled'}>Tambahkan nomor (${c.pakai} pondok)</button><button class="btn sek" id="w-ekspor" type="button">Unduh Excel untuk koreksi</button></div>
+      <p class="bantu">Untuk koreksi lewat berkas: unduh Excel, ubah kolom kuning <b>kirim</b> (ya/tidak) dan <b>id_pesantren</b> di sheet <b>Pencocokan</b>, simpan, lalu unggah kembali di atas. Sheet <b>Daftar pondok</b> membantu mencari ID yang benar.</p><div id="w-sel"></div>`;
     $$('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; terbuka = -1; gambar(tanpaNomor, ganda); });
     $$('[data-ubah]').forEach(b => b.onclick = () => { const i = +b.dataset.ubah; terbuka = terbuka === i ? -1 : i; gambar(tanpaNomor, ganda); const q = $('[data-q]'); if (q) q.focus(); });
     $$('[data-ya]').forEach(b => b.onchange = () => { R[+b.dataset.ya].ya = b.checked; $('#w-kirim').textContent = `Tambahkan nomor (${ringkas().pakai} pondok)`; $('#w-kirim').disabled = !ringkas().pakai; });
     const q = $('[data-q]'); if (q) q.oninput = () => { const i = +q.dataset.q, t = normTeks(q.value).split(' ').filter(Boolean); const hasil = t.length ? K.filter(k => { const h = normTeks(k.nama + ' ' + k.provinsi + ' ' + k.kab_kota); return t.every(x => h.includes(x)); }).slice(0, 8) : []; $(`[data-hasil="${i}"]`).innerHTML = t.length ? (hasil.length ? hasil.map(k => pilBtn(k, detail(R[i].f, k).w)).join('') : '<p class="kecil muted">Tidak ditemukan.</p>') : saran(R[i]); pasangPil(); };
-    pasangPil(); $('#w-kirim').onclick = kirim; $('#w-ekspor').onclick = eksporHasil; $('#w-ekspor-p').onclick = eksporPondok;
+    pasangPil(); $('#w-kirim').onclick = kirim; $('#w-ekspor').onclick = eksporHasil;
     function pasangPil() { $$('.mp-cari .pil').forEach(b => b.onclick = () => { const r = R[terbuka]; r.id = b.dataset.id; r.ya = true; r.wst = ''; if (r.st === 'none') r.st = 'cek'; terbuka = -1; gambar(tanpaNomor, ganda); cekWa([r]).then(() => { if (r.wst === 'sudah') r.ya = false; gambar(tanpaNomor, ganda); }); }); }
   }
   const pilBtn = (k, w) => `<button type="button" class="pil" data-id="${esc(k.id)}">${chipWil(w)}<b>${esc(k.nama)}</b><br><span class="muted kecil">${esc([k.kab_kota, k.provinsi].filter(Boolean).join(', '))} · ${esc(k.id)}</span></button>`;
@@ -586,10 +669,11 @@ function opWa() {
     const baris = [['kirim', 'id_pesantren', 'status', 'pondok_terpilih', 'lokasi_terpilih', 'kecocokan_lokasi', 'nomor_di_server', 'Nama Pesantren', 'Asal Wilayah', 'Nama', 'Nomor WA', 'saran_1', 'saran_2', 'saran_3']];
     R.forEach(r => { const o = r.id ? byId[r.id] : null;
       baris.push([r.ya && r.id ? 'ya' : 'tidak', r.id, ST[r.st] || r.st, o ? o.nama : '', o ? [o.kab_kota, o.provinsi].filter(Boolean).join(', ') : '', o ? LOK[detail(r.f, o).w] : '', { sudah: 'sudah terdaftar', sebagian: 'sebagian baru', baru: 'baru' }[r.wst] || '', r.nm, r.wil, r.peng, r.wa.map(d => d.replace(/(\d{4})(?=\d)/g, '$1 ')).join(' / '), saran(r.top[0]), saran(r.top[1]), saran(r.top[2])]); });
-    unduhCsv('pencocokan-nomor-wa.csv', baris); toast('Berkas hasil pencocokan diunduh.');
-  }
-  function eksporPondok() {
-    unduhCsv('daftar-pondok.csv', [['id_pesantren', 'nama', 'kab_kota', 'provinsi', 'jumlah_nomor_terdaftar']].concat(semua.map(o => [o.id, o.nama, o.kab_kota, o.provinsi, o.n_wa])));
+    const pondok = [['id_pesantren', 'nama', 'kab_kota', 'provinsi', 'jumlah_nomor_terdaftar']].concat(semua.map(o => [o.id, o.nama, o.kab_kota, o.provinsi, String(o.n_wa)]));
+    unduhBlob('pencocokan-nomor-wa.xlsx', XL.buat([
+      { nama: 'Pencocokan', baris, lebar: [8, 13, 13, 40, 28, 16, 16, 40, 26, 26, 20, 50, 50, 50], ubah: [0, 1], pilihan: { 0: ['ya', 'tidak'] } },
+      { nama: 'Daftar pondok', baris: pondok, lebar: [13, 55, 26, 26, 12] }]));
+    toast('Berkas Excel diunduh.');
   }
   async function kirim() {
     const gab = {}; R.filter(r => r.ya && r.id).forEach(r => { (gab[r.id] = gab[r.id] || []).push(...r.wa); });
