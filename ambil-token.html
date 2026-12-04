@@ -492,6 +492,8 @@ function klasifikasi(top){ const a=top[0]; if(!a||a.w===0||a.s<0.5) return 'none
 function barisForm(nama,wilayah){ const t=tokens(nama), w=tokens(wilayah), ws=new Set(w); const st=t.filter(x=>!ws.has(x)); return {t,w,wt:normTeks(wilayah+' '+nama),wtok:tokens(wilayah+' '+nama),_s:st.length?st:t}; }
 const WIL_CHIP = { 2: ['Wilayah cocok (kab/kota)', ''], 1: ['Wilayah cocok (provinsi)', ''], 0: ['Wilayah berbeda', 'm'] };
 const chipWil = w => WIL_CHIP[w] ? `<span class="chip ${WIL_CHIP[w][1]}">${WIL_CHIP[w][0]}</span>` : '';
+const WA_CHIP = { sudah: ['Nomor sudah terdaftar', ''], sebagian: ['Sebagian nomor baru', 'e'], baru: ['Nomor baru', 'e'] };
+const chipWa = w => WA_CHIP[w] ? `<span class="chip ${WA_CHIP[w][1]}">${WA_CHIP[w][0]}</span>` : '';
 const NOMOR_CHIP = { auto: ['Otomatis', ''], cek: ['Perlu dicek', 'e'], none: ['Belum cocok', 'm'] };
 function pecahNomor(t) { const o = []; String(t || '').split(/[\/,;]|\s+dan\s+/i).forEach(x => { let d = x.replace(/\D/g, ''); if (d.startsWith('62')) d = '0' + d.slice(2); if (d.length >= 8 && d.length <= 15 && o.indexOf(d) < 0) o.push(d); }); return o; }
 function opWa() {
@@ -525,18 +527,27 @@ function opWa() {
       R.push({ f, no: i + 2, nm, wil, peng: kol(o, 'nama (', 'nama lengkap') || (o.nama || ''), wa, top, st, id: st === 'none' ? '' : top[0].k.id, ya: st === 'auto' });
     });
     if (!R.length) return err('Tidak ada baris dengan nomor WA yang valid.');
+    const l2 = sibuk(b, 'Memeriksa nomor terdaftar…'); await cekWa(R.filter(r => r.id)); l2();
+    R.forEach(r => { if (r.wst === 'sudah') r.ya = false; });
     filter = 'semua'; terbuka = -1; gambar(tanpaNomor, rows.length - R.length - tanpaNomor);
   };
+  async function cekWa(list) {
+    for (let i = 0; i < list.length; i += 100) {
+      const bag = list.slice(i, i + 100);
+      try { const d = await api('waCek', { kunci: S.kunci, items: bag.map(r => ({ id: r.id, wa: r.wa.join(' / ') })) }, true); bag.forEach((r, j) => { r.wst = d.hasil[j] || ''; }); }
+      catch (e) { if (e.code === 401 || e.code === 429) { galatOp(e); return; } }
+    }
+  }
   function ringkas() { return { auto: R.filter(r => r.st === 'auto').length, cek: R.filter(r => r.st === 'cek').length, none: R.filter(r => r.st === 'none').length, pakai: R.filter(r => r.ya && r.id).length }; }
   function gambar(tanpaNomor, ganda) {
-    const c = ringkas(), tampil = R.map((r, i) => [r, i]).filter(([r]) => filter === 'semua' || r.st === filter);
-    const bar = [['semua', 'Semua ' + R.length], ['auto', 'Otomatis ' + c.auto], ['cek', 'Perlu dicek ' + c.cek], ['none', 'Belum cocok ' + c.none]];
-    $('#w-hasil').innerHTML = `<div class="info" role="status"><b>${R.length} baris</b> dicocokkan dengan ${semua.length} pondok.${tanpaNomor ? ` ${tanpaNomor} baris tanpa nomor valid dilewati.` : ''}${ganda > 0 ? ` ${ganda} baris ganda digabung.` : ''} Hanya baris yang <b>dicentang</b> yang dikirim.</div>
+    const c = ringkas(), tampil = R.map((r, i) => [r, i]).filter(([r]) => filter === 'semua' || (filter === 'sudah' ? r.wst === 'sudah' : r.st === filter));
+    const bar = [['semua', 'Semua ' + R.length], ['auto', 'Otomatis ' + c.auto], ['cek', 'Perlu dicek ' + c.cek], ['none', 'Belum cocok ' + c.none], ['sudah', 'Sudah terdaftar ' + R.filter(r => r.wst === 'sudah').length]];
+    $('#w-hasil').innerHTML = `<div class="info" role="status"><b>${R.length} baris</b> dicocokkan dengan ${semua.length} pondok.${tanpaNomor ? ` ${tanpaNomor} baris tanpa nomor valid dilewati.` : ''}${ganda > 0 ? ` ${ganda} baris ganda digabung.` : ''} ${R.filter(r => r.wst === 'sudah').length ? ` ${R.filter(r => r.wst === 'sudah').length} baris nomornya <b>sudah terdaftar</b> di pondok tujuan dan tidak dicentang.` : ''} Hanya baris yang <b>dicentang</b> yang dikirim.</div>
       <div class="mp-bar" role="group" aria-label="Saring">${bar.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${k === filter}">${n}</button>`).join('')}</div>
       ${tampil.map(([r, i]) => {
         const o = r.id ? K.find(k => k.id === r.id) : null, ch = NOMOR_CHIP[r.st], wl = o ? detail(r.f, o).w : -1;
         return `<div class="mp-baris" data-i="${i}"><div><div class="nm">${esc(r.nm || '(tanpa nama)')}</div><div class="muted kecil">${esc(r.wil)}${r.peng ? ' · ' + esc(r.peng) : ''}</div><div class="kecil" style="font-family:var(--kode)">${r.wa.map(esc).join(' / ')}</div></div>
-          <div><span class="chip ${ch[1]}">${ch[0]}</span>${chipWil(wl)}${o ? `<div class="kecil" style="margin-top:4px"><b>${esc(o.nama)}</b><br><span class="muted">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))} · ${esc(o.id)}${o.n_wa ? ' · ' + o.n_wa + ' nomor terdaftar' : ' · belum ada nomor'}</span></div>` : '<div class="kecil muted" style="margin-top:4px">Belum ada pondok dengan wilayah yang cocok. Mungkin token pondok ini belum diimpor, atau pilih manual.</div>'}
+          <div><span class="chip ${ch[1]}">${ch[0]}</span>${chipWil(wl)}${o ? chipWa(r.wst) : ''}${o ? `<div class="kecil" style="margin-top:4px"><b>${esc(o.nama)}</b><br><span class="muted">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))} · ${esc(o.id)}${o.n_wa ? ' · ' + o.n_wa + ' nomor terdaftar' : ' · belum ada nomor'}</span></div>` : '<div class="kecil muted" style="margin-top:4px">Belum ada pondok dengan wilayah yang cocok. Mungkin token pondok ini belum diimpor, atau pilih manual.</div>'}
           <div style="margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sek kecil" data-ubah="${i}">${o ? 'Ubah' : 'Pilih pondok'}</button>${o ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:700"><input type="checkbox" data-ya="${i}" ${r.ya ? 'checked' : ''}> Kirim</label>` : ''}</div></div>
           ${terbuka === i ? `<div class="mp-cari"><input type="search" data-q="${i}" placeholder="Cari nama pondok atau kota…" autocomplete="off"><div data-hasil="${i}">${saran(r)}</div></div>` : ''}</div>`;
       }).join('')}
@@ -546,7 +557,7 @@ function opWa() {
     $$('[data-ya]').forEach(b => b.onchange = () => { R[+b.dataset.ya].ya = b.checked; $('#w-kirim').textContent = `Tambahkan nomor (${ringkas().pakai} pondok)`; $('#w-kirim').disabled = !ringkas().pakai; });
     const q = $('[data-q]'); if (q) q.oninput = () => { const i = +q.dataset.q, t = normTeks(q.value).split(' ').filter(Boolean); const hasil = t.length ? K.filter(k => { const h = normTeks(k.nama + ' ' + k.provinsi + ' ' + k.kab_kota); return t.every(x => h.includes(x)); }).slice(0, 8) : []; $(`[data-hasil="${i}"]`).innerHTML = t.length ? (hasil.length ? hasil.map(k => pilBtn(k, detail(R[i].f, k).w)).join('') : '<p class="kecil muted">Tidak ditemukan.</p>') : saran(R[i]); pasangPil(); };
     pasangPil(); $('#w-kirim').onclick = kirim;
-    function pasangPil() { $$('.mp-cari .pil').forEach(b => b.onclick = () => { const r = R[terbuka]; r.id = b.dataset.id; r.ya = true; if (r.st === 'none') r.st = 'cek'; terbuka = -1; gambar(tanpaNomor, ganda); }); }
+    function pasangPil() { $$('.mp-cari .pil').forEach(b => b.onclick = () => { const r = R[terbuka]; r.id = b.dataset.id; r.ya = true; r.wst = ''; if (r.st === 'none') r.st = 'cek'; terbuka = -1; gambar(tanpaNomor, ganda); cekWa([r]).then(() => { if (r.wst === 'sudah') r.ya = false; gambar(tanpaNomor, ganda); }); }); }
   }
   const pilBtn = (k, w) => `<button type="button" class="pil" data-id="${esc(k.id)}">${chipWil(w)}<b>${esc(k.nama)}</b><br><span class="muted kecil">${esc([k.kab_kota, k.provinsi].filter(Boolean).join(', '))} · ${esc(k.id)}</span></button>`;
   const saran = r => r.top.length ? `<p class="kecil muted" style="margin:8px 0 0">Saran terdekat (yang wilayahnya berbeda tidak disarankan):</p>${r.top.filter(x => x.s >= 0.3).map(x => pilBtn(x.k, x.w)).join('') || '<p class="kecil muted">Tidak ada saran. Ketik untuk mencari.</p>'}` : '';
