@@ -68,6 +68,15 @@ textarea{min-height:120px;font-family:var(--kode);font-size:.85rem}
 .titik{display:inline-flex;gap:5px;vertical-align:middle;margin:0 6px}
 .titik i{width:12px;height:12px;border-radius:50%;background:var(--h600);display:block}
 .titik i.habis{background:#fff;border:2px solid var(--h300)}
+.mp-bar{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.mp-bar button{font:inherit;font-size:.9rem;font-weight:700;border:1px solid var(--garis);background:#fff;padding:6px 12px;border-radius:999px;cursor:pointer;color:var(--tinta2);min-height:36px}
+.mp-bar button[aria-pressed=true]{background:var(--h700);border-color:var(--h700);color:#fff}
+.mp-baris{border-top:1px solid var(--garis);padding:12px 0;display:grid;gap:8px;grid-template-columns:1fr 1fr}
+@media(max-width:700px){.mp-baris{grid-template-columns:1fr}}
+.mp-baris .nm{font-weight:700;overflow-wrap:anywhere}
+.mp-cari{grid-column:1/-1;background:var(--h50);border-radius:var(--r);padding:10px}
+.mp-cari button.pil{display:block;width:100%;text-align:left;font:inherit;background:#fff;border:1px solid var(--garis);border-radius:6px;padding:8px 10px;margin-top:6px;cursor:pointer}
+.mp-cari button.pil:hover{border-color:var(--h600)}
 .mode{display:flex;gap:6px;margin:14px 0 4px;flex-wrap:wrap}
 .mode button{font:inherit;font-weight:700;border:1px solid var(--garis);background:#fff;padding:8px 14px;border-radius:999px;cursor:pointer;color:var(--tinta2);min-height:40px}
 .mode button[aria-pressed=true]{background:var(--h700);border-color:var(--h700);color:#fff}
@@ -327,11 +336,11 @@ function masukOp() {
 function panelOp(tab) {
   S.opSeq++; clearTimeout(S.opT); tab = tab || 'daftar';
   op.innerHTML = `<div class="kartu"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Operator LP2 PPM</h2><button class="btn sek kecil" id="o-keluar" type="button">Keluar</button></div>
-    <div class="tab" role="tablist">${[['daftar', 'Daftar token'], ['kode', 'Kode bimtek'], ['impor', 'Impor token'], ['log', 'Log']].map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('')}</div>
+    <div class="tab" role="tablist">${[['daftar', 'Daftar token'], ['kode', 'Kode bimtek'], ['impor', 'Impor token'], ['wa', 'Nomor WA'], ['log', 'Log']].map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('')}</div>
     <div id="o-isi"></div></div>`;
   $('#o-keluar').onclick = () => { S.kunci = ''; op.hidden = true; op.innerHTML = ''; };
   $$('[data-tab]', op).forEach(b => b.onclick = () => panelOp(b.dataset.tab));
-  ({ daftar: opDaftar, kode: opKode, impor: opImpor, log: opLog })[tab]();
+  ({ daftar: opDaftar, kode: opKode, impor: opImpor, wa: opWa, log: opLog })[tab]();
 }
 function galatOp(e) { if (e.code === 401 || e.code === 429) { S.kunci = ''; masukOp(); const x = $('#o-err'); x.hidden = false; x.textContent = e.message; } else toast(e.message); }
 
@@ -438,6 +447,111 @@ function opImpor() {
       $('#o-prev').innerHTML = `<div class="info" role="status"><b>Selesai.</b> ${baru} baru, ${ganti} diganti${tolak.length ? `, ${tolak.length} ditolak server` : ''}. Hapus berkas CSV dari perangkat Anda.</div>${tolak.length ? `<div class="ringkas">${esc(tolak.join('\n'))}</div>` : ''}`;
     } catch (e) { l(); galatOp(e); }
   };
+}
+
+/* --- nomor WA dari berkas form tim LP2 PP --- */
+/* pencocokan nama pondok: form (kotor) -> daftar pondok */
+const GENERIK = new Set(['pondok','pesantren','ponpes','pontren','pontrenmu','pp','ppm','pm','muhammadiyah','mu','muh','dan','di','yang','kota','kab','kabupaten','provinsi','prov','jl','jalan','desa','kec','kecamatan','rt','rw','no','islamic','islam','putra','putri','cabang','daerah','wilayah','pdm','pwm','pcm','ma']);
+function normTeks(s){
+  s=String(s||'').toLowerCase().replace(/[’'`´ʼ]/g,'').replace(/\bpp\.?\b/g,' pp ').replace(/[^a-z0-9]+/g,' ');
+  s=s.replace(/aa/g,'a').replace(/ii/g,'i').replace(/uu/g,'u').replace(/ee/g,'e').replace(/oo/g,'o');
+  return s.trim();
+}
+const SINONIM={arqom:'arqam',arqum:'arqam',qur:'quran',quraan:'quran',alquran:'quran',tahfizh:'tahfidz',tahfiz:'tahfidz',tahfidzul:'tahfidz',tahfizhul:'tahfidz',tahfizul:'tahfidz',ahmadi:'ahmad',kh:'',khadahlan:'ahmad dahlan',dahlan:'dahlan',yogyakarta:'yogyakarta',jogja:'yogyakarta',diy:'yogyakarta',yogya:'yogyakarta',mbs:'mbs',boarding:'boarding',school:'school',ulum:'ulum',ilmi:'ilmu',ilmu:'ilmu',darus:'darul',daarul:'darul',daarus:'darul',daaru:'darul',daru:'darul',darrus:'darul',malik:'malik',fadjar:'fadjar',fajar:'fadjar'};
+function tokens(s){
+  const out=[]; normTeks(s).split(' ').forEach(t=>{ if(!t) return; t=SINONIM[t]!==undefined?SINONIM[t]:t; t.split(' ').forEach(x=>{ if(!x) return; if(GENERIK.has(x)) return; if(x.length<=2 && !/\d/.test(x)) return; out.push(x); }); });
+  return Array.from(new Set(out));
+}
+function lev(a,b,maks){ if(Math.abs(a.length-b.length)>maks) return maks+1; const m=a.length,n=b.length; let p=Array.from({length:n+1},(_,j)=>j); for(let i=1;i<=m;i++){ const c=[i]; let min=i; for(let j=1;j<=n;j++){ c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); if(c[j]<min)min=c[j]; } if(min>maks) return maks+1; p=c; } return p[n]; }
+function samaToken(a,b){ if(a===b) return true; const L=Math.min(a.length,b.length); if(L<5) return false; return lev(a,b,L>=9?2:1)<=(L>=9?2:1); }
+function cocokkan(tf,tc){ let m=0; const pakai=new Set(); tf.forEach(a=>{ for(let j=0;j<tc.length;j++){ if(!pakai.has(j)&&samaToken(a,tc[j])){ pakai.add(j); m++; break; } } }); return m; }
+/* kand: {id,nama,provinsi,kab_kota,_t,_w,_s,_p} */
+const WILAYAH_LEMAH=new Set(['jawa','utara','selatan','barat','timur','tengah','kota','kab','nusa','tenggara','sulawesi','kalimantan','sumatera','papua']);
+function siapkan(daftar){ return daftar.map(o=>{ const w=tokens((o.provinsi||'')+' '+(o.kab_kota||'')); const t=tokens(o.nama); const ws=new Set(w); const st=t.filter(x=>!ws.has(x)); return {...o,_t:t,_w:w,_s:st.length?st:t,_p:normTeks(o.provinsi)}; }); }
+function dice(tf,tc){ if(!tf.length||!tc.length) return 0; const m=cocokkan(tf,tc), kecil=Math.min(tf.length,tc.length); return Math.max(2*m/(tf.length+tc.length), kecil>=2?0.9*m/kecil:0, kecil===1&&m===1&&tf.length===1&&tc.length===1?1:0); }
+function skor(form,kand){
+  if(!form.t.length) return 0;
+  let s=Math.max(dice(form.t,kand._t),dice(form._s,kand._s));
+  const kuat=w=>w.filter(x=>!WILAYAH_LEMAH.has(x));
+  const fw=form.w, cw=kand._w.concat(kand._t);
+  const cocokW=kuat(fw).length?cocokkan(kuat(fw),cw)>0:false, frasa=!!kand._p&&form.wt.indexOf(kand._p)>=0;
+  if(cocokW||frasa) s+=0.12; else if(fw.length&&(kand._w.length)) s*=0.85;
+  return Math.min(1,s);
+}
+function cari(form,kands,n){ return kands.map(k=>({k,s:skor(form,k)})).sort((a,b)=>b.s-a.s).slice(0,n||5); }
+function klasifikasi(top){ const a=top[0]; if(!a||a.s<0.5) return 'none'; const b=top[1]; if(a.s>=0.85&&(!b||a.s-b.s>=0.15)) return 'auto'; return 'cek'; }
+function barisForm(nama,wilayah){ const t=tokens(nama), w=tokens(wilayah), ws=new Set(w); const st=t.filter(x=>!ws.has(x)); return {t,w,wt:normTeks(wilayah+' '+nama),_s:st.length?st:t}; }
+
+
+const NOMOR_CHIP = { auto: ['Otomatis', ''], cek: ['Perlu dicek', 'e'], none: ['Belum cocok', 'm'] };
+function pecahNomor(t) { const o = []; String(t || '').split(/[\/,;]|\s+dan\s+/i).forEach(x => { let d = x.replace(/\D/g, ''); if (d.startsWith('62')) d = '0' + d.slice(2); if (d.length >= 8 && d.length <= 15 && o.indexOf(d) < 0) o.push(d); }); return o; }
+function opWa() {
+  const isi = $('#o-isi');
+  isi.innerHTML = `<div class="info" style="margin-top:0">Unggah berkas nomor WA admin pondok dari tim LP2 PP (ekspor Google Form dalam CSV). Aplikasi mencocokkan nama pondok secara otomatis; yang kurang pas dapat dipilih manual. Nomor ditambahkan ke nomor lama, bukan menggantinya. Hanya pondok yang <b>sudah diimpor tokennya</b> yang bisa dicocokkan.</div>
+    <label for="w-f" style="margin-top:12px">Berkas CSV atau TSV</label><input id="w-f" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain">
+    <label for="w-t" style="margin-top:12px">Atau tempel isinya</label><textarea id="w-t" spellcheck="false" placeholder="Timestamp, Nama, Asal Wilayah, Nama Pesantren, Nomor WA Operator, Email Pesantren, …"></textarea>
+    <p class="bantu">Kolom yang dipakai: <b>Nama Pesantren</b>, <b>Asal Wilayah</b>, <b>Nomor WA</b>, dan <b>Nama</b> (opsional). Email dan tautan surat tugas tidak dibaca dan tidak dikirim ke server.</p>
+    <div id="w-err" class="galat" role="alert" hidden></div>
+    <div class="baris-aksi"><button class="btn" id="w-cek" type="button">Cocokkan</button></div><div id="w-hasil"></div>`;
+  let semua = [], K = [], R = [], filter = 'semua', terbuka = -1;
+  const err = t => { const e = $('#w-err'); e.hidden = !t; e.textContent = t || ''; };
+  $('#w-f').onchange = async e => { const f = e.target.files[0]; if (f) { $('#w-t').value = await f.text(); $('#w-cek').click(); } };
+  const namaLengkap = o => `${o.nama}${o.kab_kota || o.provinsi ? ' — ' + [o.kab_kota, o.provinsi].filter(Boolean).join(', ') : ''}`;
+  const kol = (o, ...kunci) => { for (const k of Object.keys(o)) if (kunci.some(x => k.includes(x))) return o[k]; return ''; };
+  $('#w-cek').onclick = async () => {
+    err(); const b = $('#w-cek'), rows = parseCsv($('#w-t').value);
+    if (!rows.length) return err('Berkas kosong atau tidak terbaca.');
+    const h = Object.keys(rows[0]);
+    if (!h.some(k => k.includes('nama pesantren') || k.includes('nama pondok')) || !h.some(k => /wa|hp|telepon|telp/.test(k))) return err('Kolom "Nama Pesantren" dan "Nomor WA" tidak ditemukan. Pastikan baris pertama berisi judul kolom.');
+    const l = sibuk(b, 'Memuat daftar pondok…');
+    try { semua = (await api('daftarSemua', { kunci: S.kunci }, true)).item; } catch (e) { l(); return galatOp(e); }
+    l(); if (!semua.length) return err('Belum ada pondok di server. Impor token dulu (tab Impor token).');
+    K = siapkan(semua); const lihat = {};
+    R = []; let tanpaNomor = 0;
+    rows.forEach((o, i) => {
+      const nm = kol(o, 'nama pesantren', 'nama pondok'), wil = kol(o, 'wilayah'), wa = pecahNomor(kol(o, 'nomor wa', 'wa', 'hp', 'telp'));
+      if (!nm && !wil) return; if (!wa.length) { tanpaNomor++; return; }
+      const kunciBaris = normTeks(nm) + '|' + wa.join(','); if (lihat[kunciBaris]) return; lihat[kunciBaris] = 1;
+      const top = cari(barisForm(nm, wil), K, 3), st = klasifikasi(top);
+      R.push({ no: i + 2, nm, wil, peng: kol(o, 'nama (', 'nama lengkap') || (o.nama || ''), wa, top, st, id: st === 'none' ? '' : top[0].k.id, ya: st === 'auto' });
+    });
+    if (!R.length) return err('Tidak ada baris dengan nomor WA yang valid.');
+    filter = 'semua'; terbuka = -1; gambar(tanpaNomor, rows.length - R.length - tanpaNomor);
+  };
+  function ringkas() { return { auto: R.filter(r => r.st === 'auto').length, cek: R.filter(r => r.st === 'cek').length, none: R.filter(r => r.st === 'none').length, pakai: R.filter(r => r.ya && r.id).length }; }
+  function gambar(tanpaNomor, ganda) {
+    const c = ringkas(), tampil = R.map((r, i) => [r, i]).filter(([r]) => filter === 'semua' || r.st === filter);
+    const bar = [['semua', 'Semua ' + R.length], ['auto', 'Otomatis ' + c.auto], ['cek', 'Perlu dicek ' + c.cek], ['none', 'Belum cocok ' + c.none]];
+    $('#w-hasil').innerHTML = `<div class="info" role="status"><b>${R.length} baris</b> dicocokkan dengan ${semua.length} pondok.${tanpaNomor ? ` ${tanpaNomor} baris tanpa nomor valid dilewati.` : ''}${ganda > 0 ? ` ${ganda} baris ganda digabung.` : ''} Hanya baris yang <b>dicentang</b> yang dikirim.</div>
+      <div class="mp-bar" role="group" aria-label="Saring">${bar.map(([k, n]) => `<button type="button" data-f="${k}" aria-pressed="${k === filter}">${n}</button>`).join('')}</div>
+      ${tampil.map(([r, i]) => {
+        const o = r.id ? K.find(k => k.id === r.id) : null, ch = NOMOR_CHIP[r.st];
+        return `<div class="mp-baris" data-i="${i}"><div><div class="nm">${esc(r.nm || '(tanpa nama)')}</div><div class="muted kecil">${esc(r.wil)}${r.peng ? ' · ' + esc(r.peng) : ''}</div><div class="kecil" style="font-family:var(--kode)">${r.wa.map(esc).join(' / ')}</div></div>
+          <div><span class="chip ${ch[1]}">${ch[0]}</span>${o ? `<div class="kecil" style="margin-top:4px"><b>${esc(o.nama)}</b><br><span class="muted">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))} · ${esc(o.id)}${o.n_wa ? ' · ' + o.n_wa + ' nomor terdaftar' : ' · belum ada nomor'}</span></div>` : '<div class="kecil muted" style="margin-top:4px">Belum ada pondok dipilih.</div>'}
+          <div style="margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sek kecil" data-ubah="${i}">${o ? 'Ubah' : 'Pilih pondok'}</button>${o ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:700"><input type="checkbox" data-ya="${i}" ${r.ya ? 'checked' : ''}> Kirim</label>` : ''}</div></div>
+          ${terbuka === i ? `<div class="mp-cari"><input type="search" data-q="${i}" placeholder="Cari nama pondok atau kota…" autocomplete="off"><div data-hasil="${i}">${saran(r)}</div></div>` : ''}</div>`;
+      }).join('')}
+      <div class="baris-aksi"><button class="btn" id="w-kirim" type="button" ${c.pakai ? '' : 'disabled'}>Tambahkan nomor (${c.pakai} pondok)</button></div><div id="w-sel"></div>`;
+    $$('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; terbuka = -1; gambar(tanpaNomor, ganda); });
+    $$('[data-ubah]').forEach(b => b.onclick = () => { const i = +b.dataset.ubah; terbuka = terbuka === i ? -1 : i; gambar(tanpaNomor, ganda); const q = $('[data-q]'); if (q) q.focus(); });
+    $$('[data-ya]').forEach(b => b.onchange = () => { R[+b.dataset.ya].ya = b.checked; $('#w-kirim').textContent = `Tambahkan nomor (${ringkas().pakai} pondok)`; $('#w-kirim').disabled = !ringkas().pakai; });
+    const q = $('[data-q]'); if (q) q.oninput = () => { const i = +q.dataset.q, t = normTeks(q.value).split(' ').filter(Boolean); const hasil = t.length ? K.filter(k => { const h = normTeks(k.nama + ' ' + k.provinsi + ' ' + k.kab_kota); return t.every(x => h.includes(x)); }).slice(0, 8) : []; $(`[data-hasil="${i}"]`).innerHTML = t.length ? (hasil.length ? hasil.map(k => pilBtn(k)).join('') : '<p class="kecil muted">Tidak ditemukan.</p>') : saran(R[i]); pasangPil(); };
+    pasangPil(); $('#w-kirim').onclick = kirim;
+    function pasangPil() { $$('.mp-cari .pil').forEach(b => b.onclick = () => { const r = R[terbuka]; r.id = b.dataset.id; r.ya = true; if (r.st === 'none') r.st = 'cek'; terbuka = -1; gambar(tanpaNomor, ganda); }); }
+  }
+  const pilBtn = k => `<button type="button" class="pil" data-id="${esc(k.id)}"><b>${esc(k.nama)}</b><br><span class="muted kecil">${esc([k.kab_kota, k.provinsi].filter(Boolean).join(', '))} · ${esc(k.id)}</span></button>`;
+  const saran = r => r.top.length ? `<p class="kecil muted" style="margin:8px 0 0">Saran terdekat:</p>${r.top.filter(x => x.s >= 0.3).map(x => pilBtn(x.k)).join('') || '<p class="kecil muted">Tidak ada saran. Ketik untuk mencari.</p>'}` : '';
+  async function kirim() {
+    const gab = {}; R.filter(r => r.ya && r.id).forEach(r => { (gab[r.id] = gab[r.id] || []).push(...r.wa); });
+    const daftar = Object.keys(gab).map(id => ({ id, wa: Array.from(new Set(gab[id])).slice(0, 4).join(' / ') }));
+    if (!await konfirmasi('Tambahkan nomor WA?', `${daftar.length} pondok akan mendapat nomor WA tambahan. Nomor lama tetap berlaku. Setelah ini, hapus berkas dari perangkat Anda.`, 'Tambahkan')) return;
+    const b = $('#w-kirim'), l = sibuk(b, 'Mengirim…'); let pondok = 0, nomor = 0, sudah = 0, tanpa = 0; const hilang = [];
+    try {
+      for (let i = 0; i < daftar.length; i += 50) { const d = await api('waTambah', { kunci: S.kunci, items: daftar.slice(i, i + 50) }); pondok += d.pondok; nomor += d.nomor; sudah += d.sudah; tanpa += d.tanpa; hilang.push(...d.tidak_ada); }
+      l(); b.disabled = true;
+      $('#w-sel').innerHTML = `<div class="info" role="status"><b>Selesai.</b> ${pondok} pondok mendapat ${nomor} nomor baru${sudah ? `, ${sudah} sudah terdaftar sebelumnya` : ''}${tanpa ? `, ${tanpa} tanpa nomor valid` : ''}${hilang.length ? `, ${hilang.length} tidak ditemukan` : ''}. Hapus berkas dari perangkat Anda.</div>`;
+    } catch (e) { l(); galatOp(e); }
+  }
 }
 
 /* --- log --- */
