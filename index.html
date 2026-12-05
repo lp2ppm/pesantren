@@ -3158,7 +3158,7 @@ function pasangUndangan(el, list, provinsi, users) {
   const KEL = [['diajukan', 'Perlu persetujuan', x => x.status === 'diajukan'], ['aktif', 'Belum diisi', x => x.status === 'aktif'],
     ['disetujui', 'Disetujui', x => x.status === 'disetujui'], ['lain', 'Ditolak / dicabut / kedaluwarsa', x => ['ditolak', 'dicabut', 'kedaluwarsa'].includes(x.status)],
     ['semua', 'Semua', () => true]];
-  const PER = 25, provPes = S.undProvPes || {}, kabPes = S.undKabPes || {};
+  const PER = 25, provPes = S.undProvPes || {}, kabPes = S.undKabPes || {}, namaPes = S.undNamaPes || {};
   if (!S.undTab || !KEL.some(k => k[0] === S.undTab)) S.undTab = list.some(x => x.status === 'diajukan') ? 'diajukan' : 'aktif';
   /* daftar dikelompokkan per provinsi dalam akordion yang tertutup secara bawaan */
   const terbuka = S.undBukaProv || (S.undBukaProv = new Set()), halGrup = {};
@@ -3266,13 +3266,24 @@ function pasangUndangan(el, list, provinsi, users) {
     opsi.forEach(o => { o.textContent = labelJml(o.dataset.nama, hitung(per[o.value] || [])); });
     const j = hitung(ids), semua = sel.options[0]; if (semua && !semua.value) semua.textContent = 'Semua kabupaten/kota — ' + ketJml(j);
   };
-  const isiProv = () => { labelProv(); labelKab(); gambar(); };
+  /* tandai di halaman Ambil Token pondok yang sudah punya akun admin, supaya tokennya tidak dipakai lagi (berjalan diam-diam) */
+  const sinkronAkun = async () => {
+    if (!CONFIG.TOKEN_API_URL || !S.undProvPes) return;
+    const per = {}; (users || []).filter(u => u.role === 'admin_pondok' && u.id_pesantren && u.aktif).forEach(u => { if (!per[u.id_pesantren]) per[u.id_pesantren] = u.nama || ''; });
+    const items = Object.keys(per).sort().map(id => ({ id, nama: namaPes[id] || '', provinsi: provPes[id] || '', kab_kota: kabPes[id] || '', admin: per[id] }));
+    const sig = JSON.stringify(items); if (S.akunSig === sig) return;
+    try {
+      const res = await fetch(CONFIG.TOKEN_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'akunSync', sesi: S.token, items }) });
+      const j = await res.json(); if (j.ok) S.akunSig = sig;
+    } catch (e) { /* dicoba lagi saat halaman ini dibuka berikutnya */ }
+  };
+  const isiProv = () => { labelProv(); labelKab(); gambar(); sinkronAkun(); };
   if (S.undProvPes) isiProv();
   else (async () => {
     try {
       let h = 1, jh = 1;
-      do { const r = await api('list', { per_halaman: 200, halaman: h }); r.item.forEach(o => { provPes[o.id] = o.provinsi; kabPes[o.id] = o.kab_kota; }); jh = r.jumlah_halaman; h++; } while (h <= jh && h <= 10);
-      S.undProvPes = provPes; S.undKabPes = kabPes; isiProv();
+      do { const r = await api('list', { per_halaman: 200, halaman: h }); r.item.forEach(o => { provPes[o.id] = o.provinsi; kabPes[o.id] = o.kab_kota; namaPes[o.id] = o.nama; }); jh = r.jumlah_halaman; h++; } while (h <= jh && h <= 10);
+      S.undProvPes = provPes; S.undKabPes = kabPes; S.undNamaPes = namaPes; isiProv();
     } catch (e) { S.undProvGagal = true; gambar(); }
   })();
   gambar();
