@@ -318,6 +318,15 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .und-item[open]>.und-ringkas::before{transform:translateY(-50%) rotate(45deg)}
 .und-ringkas:hover{background:rgba(0,0,0,.025)}
 .und-nama,.und-admin{display:flex;flex-direction:column;min-width:0}
+.und-nama.ada-pilih{flex-direction:row;align-items:center;gap:10px}.und-nama.ada-pilih>span{display:flex;flex-direction:column;min-width:0}
+.und-pilih{width:20px;height:20px;flex:none;accent-color:var(--h700);cursor:pointer;margin:0}
+.und-ringkas:has(.und-pilih){padding-left:30px}
+.pilih-grup{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.88rem;margin:0;cursor:pointer}
+.pilih-grup input{width:18px;height:18px;accent-color:var(--h700);margin:0}
+.und-pilih-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--emas-bg);border:1px solid #ead08a;border-left:5px solid var(--emas);border-radius:var(--r)}
+.und-pilih-bar label{display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:600;cursor:pointer}
+.und-pilih-bar input{width:20px;height:20px;accent-color:var(--h700);margin:0}
+.und-pilih-bar .jml-pilih{font-weight:700;margin-right:auto}
 .und-nama b,.und-admin{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .und-nama small,.und-admin small{color:var(--tinta2);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .und-chip{display:flex;gap:5px;flex-wrap:wrap}
@@ -3111,6 +3120,7 @@ function undanganHtml(list, provinsi) {
       </div>
       ${n ? `<div class="und-banner"><span><b>${n} pengajuan menunggu keputusan.</b> ${k ? `${k} di antaranya nomor WA-nya cocok.` : 'Buka barisnya untuk memeriksa, lalu setujui atau tolak.'}</span>${k ? `<button class="btn kecil" type="button" id="und-setuju-cocok">Setujui semua yang cocok (${k})</button>` : ''}</div>` : ''}
       <div class="und-tab" role="group" aria-label="Saring status" id="und-tab"></div>
+      <div id="und-pilih-bar"></div>
       <div class="und-saring" style="grid-template-columns:1fr">
         <div class="fl"><label for="und-f-cari">Cari pesantren, ID, atau email</label><input id="und-f-cari" type="search" autocomplete="off" placeholder="Ketik untuk menyaring…"></div>
       </div>
@@ -3129,7 +3139,7 @@ function undKartu(o) {
   const aksi = `${o.status === 'diajukan' ? `<button class="btn kecil" type="button" data-und="setuju" data-id="${esc(o.id_undangan)}" data-e="${esc(o.email)}">Setujui</button><button class="btn bahaya kecil" type="button" data-und="tolak" data-id="${esc(o.id_undangan)}">Tolak</button>` : ''}${['aktif', 'ditolak'].includes(o.status) ? `<button class="btn sek kecil" type="button" data-und="cabut" data-id="${esc(o.id_undangan)}">Cabut</button>` : ''}`;
   return `<details class="und-item ${o.status === 'diajukan' ? 'perlu' : ''}" data-und-id="${esc(o.id_undangan)}">
     <summary class="und-ringkas">
-      <span class="und-nama"><b>${esc(o.nama_pesantren || o.id_pesantren)}</b><small>${esc(o.id_pesantren)} · ${esc(waktu)}</small></span>
+      ${o.status === 'diajukan' ? `<span class="und-nama ada-pilih"><input type="checkbox" class="und-pilih" data-pilih="${esc(o.id_undangan)}" aria-label="Pilih pengajuan ${esc(o.nama_pesantren || o.id_pesantren)}" ${S.undPilih && S.undPilih.has(o.id_undangan) ? 'checked' : ''}><span><b>${esc(o.nama_pesantren || o.id_pesantren)}</b><small>${esc(o.id_pesantren)} · ${esc(waktu)}</small></span></span>` : `<span class="und-nama"><b>${esc(o.nama_pesantren || o.id_pesantren)}</b><small>${esc(o.id_pesantren)} · ${esc(waktu)}</small></span>`}
       <span class="und-chip"><span class="chip ${st[0]}" title="${esc(st[1])}">${esc(stPendek)}</span>${o.status === 'diajukan' ? `<span class="chip ${wc[0]}">${esc(o.wa_cocok === 'ya' ? 'WA cocok' : o.wa_cocok === 'tidak' ? 'WA tidak cocok' : 'Tanpa pembanding')}</span>` : ''}${o.status === 'diajukan' && beda ? '<span class="chip merah">Nama beda</span>' : ''}</span>
       <span class="und-admin">${o.email ? `${esc(o.nama_admin)}<small>${esc(o.email)}</small>` : o.penerima_nama || o.penerima_wa ? `<small>Penerima: ${esc(o.penerima_nama || fmtWaDaftar(o.penerima_wa))}</small>` : '<small class="muted">—</small>'}</span>
       <span class="und-aksi">${aksi}</span>
@@ -3167,6 +3177,7 @@ function pasangUndangan(el, list, provinsi, users) {
     const dasar = saringDasar(), kel = KEL.find(k => k[0] === S.undTab), cari = !!$('#und-f-cari').value.trim();
     $('#und-tab').innerHTML = KEL.map(([k, n, f]) => `<button type="button" data-tab="${k}" aria-pressed="${k === S.undTab}">${n}<b>${dasar.filter(f).length}</b></button>`).join('');
     $$('#und-tab [data-tab]').forEach(b => b.onclick = () => { S.undTab = b.dataset.tab; gambar(); });
+    barPilih();
     const l = dasar.filter(kel[2]).sort((a, b) => (b.status === 'diajukan') - (a.status === 'diajukan'));
     $('#und-lagi').innerHTML = '';
     if (!l.length) { $('#und-daftar').innerHTML = `<p class="muted" style="padding:14px 0;margin:0">${S.undTab === 'diajukan' ? 'Tidak ada pengajuan yang menunggu persetujuan.' : 'Tidak ada undangan yang cocok dengan penyaringan ini.'}</p>`; return; }
@@ -3175,13 +3186,64 @@ function pasangUndangan(el, list, provinsi, users) {
     grupKini = Object.entries(m).sort((a, b) => (b[1].some(x => x.status === 'diajukan') - a[1].some(x => x.status === 'diajukan')) || a[0].localeCompare(b[0]));
     $('#und-daftar').innerHTML = `<div class="und-buka-semua"><span>${l.length} undangan di ${grupKini.length} provinsi. Klik provinsi untuk membuka.</span><span><button class="btn sek kecil" type="button" id="und-tutup-semua">Tutup semua</button></span></div>` +
       '<div class="und-grup-wadah">' + grupKini.map(([pv, it]) => { const n = it.filter(x => x.status === 'diajukan').length, buka = cari || terbuka.has(pv);
-        return `<details class="und-grup ${n ? 'perlu' : ''}" data-pv="${esc(pv)}" ${buka ? 'open' : ''}><summary>${esc(pv)}${n ? `<span class="chip emas">${n} menunggu persetujuan</span>` : ''}<span class="jml">${it.length} undangan</span></summary><div class="und-grup-isi"></div></details>`; }).join('') + '</div>';
+        return `<details class="und-grup ${n ? 'perlu' : ''}" data-pv="${esc(pv)}" ${buka ? 'open' : ''}><summary>${esc(pv)}${n ? `<span class="chip emas">${n} menunggu persetujuan</span>` : ''}${n && S.undTab === 'diajukan' ? `<label class="pilih-grup"><input type="checkbox" data-pilih-grup="${esc(pv)}" ${it.filter(x => x.status === 'diajukan').every(x => pilih.has(x.id_undangan)) ? 'checked' : ''}> Pilih semua</label>` : ''}<span class="jml">${it.length} undangan</span></summary><div class="und-grup-isi"></div></details>`; }).join('') + '</div>';
     $$('#und-daftar .und-grup').forEach(det => {
       if (det.open) isiGrup(det);
       det.addEventListener('toggle', () => { if (det.open) { isiGrup(det); if (!cari) terbuka.add(det.dataset.pv); } else { if (!cari) terbuka.delete(det.dataset.pv); $('.und-grup-isi', det).innerHTML = ''; } });
     });
     $('#und-tutup-semua').onclick = () => { terbuka.clear(); $$('#und-daftar .und-grup[open]').forEach(d => { d.open = false; }); };
+    $$('#und-daftar [data-pilih-grup]').forEach(cb => cb.onchange = () => {
+      const g = grupKini.find(x => x[0] === cb.dataset.pilihGrup); if (!g) return;
+      g[1].filter(x => x.status === 'diajukan').forEach(x => { if (cb.checked) pilih.add(x.id_undangan); else pilih.delete(x.id_undangan); });
+      const det = cb.closest('.und-grup'); $$('.und-pilih', det).forEach(c => { c.checked = pilih.has(c.dataset.pilih); }); barPilih();
+    });
   };
+  /* pilih banyak pengajuan lalu setujui atau tolak sekaligus */
+  const pilih = S.undPilih || (S.undPilih = new Set());
+  [...pilih].forEach(id => { if (!list.some(x => x.id_undangan === id && x.status === 'diajukan')) pilih.delete(id); });
+  const tampilAju = () => saringDasar().filter(x => x.status === 'diajukan');
+  const barPilih = () => {
+    const bar = $('#und-pilih-bar'), aju = tampilAju();
+    if (S.undTab !== 'diajukan' || !aju.length) { bar.innerHTML = ''; return; }
+    const n = pilih.size, semua = aju.every(x => pilih.has(x.id_undangan));
+    bar.innerHTML = `<div class="und-pilih-bar"><label><input type="checkbox" id="und-pilih-semua" ${semua ? 'checked' : ''}> Pilih semua pengajuan (${aju.length})</label><span class="jml-pilih">${n} dipilih</span><button class="btn kecil" type="button" id="und-p-setuju" ${n ? '' : 'disabled'}>Setujui yang dipilih</button><button class="btn bahaya kecil" type="button" id="und-p-tolak" ${n ? '' : 'disabled'}>Tolak yang dipilih</button>${n ? '<button class="btn sek kecil" type="button" id="und-p-batal">Batal pilih</button>' : ''}</div>`;
+    $('#und-pilih-semua').onchange = e => { aju.forEach(x => { if (e.target.checked) pilih.add(x.id_undangan); else pilih.delete(x.id_undangan); }); $$('.und-pilih').forEach(c => { c.checked = pilih.has(c.dataset.pilih); }); $$('[data-pilih-grup]').forEach(c => { c.checked = e.target.checked; }); barPilih(); };
+    const bt = $('#und-p-batal'); if (bt) bt.onclick = () => { pilih.clear(); $$('.und-pilih, [data-pilih-grup]').forEach(c => { c.checked = false; }); barPilih(); };
+    $('#und-p-setuju').onclick = () => prosesPilih('setuju');
+    $('#und-p-tolak').onclick = () => prosesPilih('tolak');
+  };
+  $('#und-daftar').addEventListener('change', e => { const c = e.target.closest('.und-pilih'); if (!c) return; if (c.checked) pilih.add(c.dataset.pilih); else pilih.delete(c.dataset.pilih); barPilih(); });
+  async function prosesPilih(k) {
+    const dipilih = list.filter(x => pilih.has(x.id_undangan) && x.status === 'diajukan'); if (!dipilih.length) return;
+    const cocok = dipilih.filter(x => x.wa_cocok === 'ya'), lain = dipilih.filter(x => x.wa_cocok !== 'ya');
+    let catatan = '';
+    if (k === 'setuju') {
+      if (!await konfirmasi(`Setujui ${dipilih.length} pengajuan?`, `Akun admin pondok dibuat untuk ${dipilih.length} pengajuan (${cocok.length} nomor WA cocok, ${lain.length} tidak cocok atau tanpa pembanding). Bila ada yang keliru, cabut atau hapus aksesnya nanti di daftar pengguna.`, 'Setujui semua')) return;
+    } else {
+      const d = modal(`<form method="dialog"><div class="dlg-isi"><h2>Tolak ${dipilih.length} pengajuan?</h2><p class="muted">Alasan ditampilkan kepada pengaju.</p><div class="fl"><label for="tp-al">Alasan (opsional)</label><textarea id="tp-al" maxlength="300" rows="2"></textarea></div></div><div class="dlg-aksi"><button class="btn sek" value="batal">Batal</button><button class="btn bahaya" value="ya">Tolak semua</button></div></form>`);
+      const v = await new Promise(r => d.addEventListener('close', () => r(d.returnValue), { once: true })); if (v !== 'ya') return; catatan = $('#tp-al', d) ? $('#tp-al', d).value : '';
+    }
+    const tombol = $(k === 'setuju' ? '#und-p-setuju' : '#und-p-tolak'), lepas = sibuk(tombol, 'Memproses…');
+    let ok = 0, n = 0; const gagal = [];
+    try {
+      if (k === 'setuju' && cocok.length) {
+        for (let i = 0; i < cocok.length; i += 20) {
+          const bag = cocok.slice(i, i + 20); lepas.teks(`Memproses ${n + bag.length} dari ${dipilih.length}…`);
+          const r = await api('setujuiCocok', { ids: bag.map(x => x.id_undangan) }); ok += r.disetujui; n += bag.length;
+          (r.dilewati || []).forEach(x => { lain.push(bag.find(y => y.id_undangan === x.id_undangan)); n--; }); /* dicoba ulang satu per satu agar alasannya tampil */
+        }
+      }
+      for (const o of (k === 'setuju' ? lain : dipilih)) {
+        if (!o) continue; lepas.teks(`Memproses ${Math.min(n + 1, dipilih.length)} dari ${dipilih.length}…`);
+        try { await api('putuskanUndangan', k === 'setuju' ? { id_undangan: o.id_undangan, keputusan: 'setuju' } : { id_undangan: o.id_undangan, keputusan: 'tolak', catatan }); ok++; }
+        catch (x) { if (x.code === 401 || x.code === 403) throw x; gagal.push(`${o.nama_pesantren || o.id_pesantren}: ${x.message}`); }
+        n++;
+      }
+    } catch (x) { if (!x.ditangani) toast(x.message, 'galat'); }
+    pilih.clear(); lepas();
+    if (gagal.length) modal(`<form method="dialog"><div class="dlg-isi"><h2>${ok} ${k === 'setuju' ? 'disetujui' : 'ditolak'}, ${gagal.length} gagal</h2><ul style="padding-left:18px">${gagal.slice(0, 30).map(g => `<li>${esc(g)}</li>`).join('')}</ul></div><div class="dlg-aksi"><button class="btn" value="ok">Tutup</button></div></form>`).addEventListener('close', () => render());
+    else { toast(`${ok} pengajuan ${k === 'setuju' ? 'disetujui' : 'ditolak'}.`); render(); }
+  }
   $('#und-f-cari').oninput = debounce(() => gambar(), 250);
   /* jumlah pondok per wilayah untuk pilihan token massal: total dan yang belum diundang (belum punya akun dan tanpa token berjalan) */
   const sudahAkun = new Set((users || []).filter(u => u.role === 'admin_pondok' && u.id_pesantren).map(u => u.id_pesantren));
