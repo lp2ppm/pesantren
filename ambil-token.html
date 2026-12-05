@@ -228,26 +228,26 @@ q.addEventListener('input', () => {
       const d = await api('cari', { q: v }, true); if (seq !== S.seq) return;
       muatEl.hidden = true;
       if (!d.item.length) { hasilEl.innerHTML = '<ul class="hasil"><li class="kosong">Tidak ditemukan. Coba ejaan lain, atau ketik sebagian nama saja. Bila tetap tidak ada, pondok Anda belum terdaftar untuk pengambilan token. <button type="button" class="tautan" data-lapor>Laporkan pondok Anda</button> agar operator LP2 PPM menambahkannya dan membuat token baru.</li></ul>'; return; }
-      hasilEl.innerHTML = '<ul class="hasil">' + d.item.map(o => `<li><button type="button" data-id="${esc(o.id)}"><span class="n">${esc(o.nama)}</span><span class="l">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))}</span></button></li>`).join('') + '</ul>' + (d.total > d.item.length ? `<p class="bantu">Menampilkan ${d.item.length} dari ${d.total}. Persempit dengan nama kota.</p>` : '');
+      hasilEl.innerHTML = '<ul class="hasil">' + d.item.map(o => `<li><button type="button" data-id="${esc(o.id)}"><span class="n">${esc(o.nama)}${o.akun ? ' <span class="chip m" style="vertical-align:middle">Sudah punya akun</span>' : ''}</span><span class="l">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))}</span></button></li>`).join('') + '</ul>' + (d.total > d.item.length ? `<p class="bantu">Menampilkan ${d.item.length} dari ${d.total}. Persempit dengan nama kota.</p>` : '');
     } catch (e) { if (seq !== S.seq) return; muatEl.hidden = true; hasilEl.innerHTML = `<div class="galat" role="alert">${esc(e.message)}</div>`; }
   }, 280);
 });
 hasilEl.addEventListener('click', e => { if (e.target.closest('[data-lapor]')) return bukaLapor(); const b = e.target.closest('[data-id]'); if (b) pilihPondok(b.dataset.id); });
 $('#b-lapor').onclick = () => bukaLapor();
 /* ---------- laporan pondok tidak ditemukan ---------- */
-function bukaLapor() {
-  const el = $('#lapor');
-  if (el.innerHTML) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+function bukaLapor(isiAwal) {
+  const el = $('#lapor'), A = isiAwal || {};
+  if (el.innerHTML && !isiAwal) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   el.innerHTML = `<form class="kartu" id="f-lapor" novalidate style="margin-top:12px">
-    <h2 style="margin:0 0 4px;font-size:1.15rem">Laporkan pondok yang belum ada</h2>
-    <p class="muted kecil" style="margin:0 0 12px">Operator LP2 PPM akan menambahkan pondok Anda dan membuat token baru. Setelah itu, cari lagi nama pondok Anda di halaman ini. Kabar juga disampaikan lewat grup admin pondok.</p>
+    <h2 style="margin:0 0 4px;font-size:1.15rem">${A.cat ? 'Laporkan ke operator LP2 PPM' : 'Laporkan pondok yang belum ada'}</h2>
+    <p class="muted kecil" style="margin:0 0 12px">${A.cat ? 'Operator LP2 PPM akan meninjau laporan Anda dan menghubungi lewat nomor WA yang Anda isi.' : 'Operator LP2 PPM akan menambahkan pondok Anda dan membuat token baru. Setelah itu, cari lagi nama pondok Anda di halaman ini. Kabar juga disampaikan lewat grup admin pondok.'}</p>
     <div class="gap">
-      <div><label for="l-nama">Nama pondok</label><input id="l-nama" maxlength="150" autocomplete="off" value="${esc(q.value.trim())}"></div>
-      <div><label for="l-kab">Kabupaten/kota</label><input id="l-kab" maxlength="80" autocomplete="off"></div>
-      <div><label for="l-prov">Provinsi</label><input id="l-prov" maxlength="60" autocomplete="off"></div>
-      <div><label for="l-pel">Nama Anda</label><input id="l-pel" maxlength="80" autocomplete="name"></div>
+      <div><label for="l-nama">Nama pondok</label><input id="l-nama" type="text" maxlength="150" autocomplete="off" value="${esc(A.nama || q.value.trim())}"></div>
+      <div><label for="l-kab">Kabupaten/kota</label><input id="l-kab" type="text" maxlength="80" autocomplete="off" value="${esc(A.kab || '')}"></div>
+      <div><label for="l-prov">Provinsi</label><input id="l-prov" type="text" maxlength="60" autocomplete="off" value="${esc(A.prov || '')}"></div>
+      <div><label for="l-pel">Nama Anda</label><input id="l-pel" type="text" maxlength="80" autocomplete="name"></div>
       <div><label for="l-wa">Nomor WA aktif Anda</label><input id="l-wa" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="0812 3456 7890"><p class="bantu">Operator menghubungi nomor ini bila perlu konfirmasi.</p></div>
-      <div><label for="l-cat">Catatan (opsional)</label><textarea id="l-cat" maxlength="300" rows="2" placeholder="Misalnya: nama lama pondok, atau pondok baru berdiri 2025"></textarea></div>
+      <div><label for="l-cat">Catatan (opsional)</label><textarea id="l-cat" maxlength="300" rows="2" style="font-family:inherit" placeholder="Misalnya: nama lama pondok, atau pondok baru berdiri 2025">${esc(A.cat || '')}</textarea></div>
       <div style="position:absolute;left:-9999px" aria-hidden="true"><label for="l-situs">Situs</label><input id="l-situs" tabindex="-1" autocomplete="off"></div>
     </div>
     <div id="l-err" class="galat" role="alert" hidden></div>
@@ -265,7 +265,7 @@ function bukaLapor() {
       el.innerHTML = `<div class="info" role="status" style="margin-top:12px"><b>${r.sudah ? 'Laporan ini sudah kami terima sebelumnya.' : 'Laporan terkirim.'}</b> Operator LP2 PPM akan menambahkan <b>${esc(data.nama_pondok)}</b> dan membuat token baru. Cek kembali halaman ini dalam 1–2 hari kerja, lalu cari nama pondok Anda.</div>`;
     } catch (e) { l(); er.hidden = false; er.textContent = e.message; }
   };
-  el.scrollIntoView({ block: 'start', behavior: 'smooth' }); $(q.value.trim() ? '#l-kab' : '#l-nama').focus();
+  el.scrollIntoView({ block: 'start', behavior: 'smooth' }); $(A.nama ? '#l-pel' : q.value.trim() ? '#l-kab' : '#l-nama').focus();
 }
 
 /* ---------- 2. status & buka ---------- */
@@ -285,12 +285,22 @@ function tampilStatus() {
   const st = S.st, bag = $('#bag-pilih'), waOk = !!st.bisa_verifikasi, kodeOk = !!st.kode_aktif;
   const kembali = '<div class="baris-aksi"><button type="button" class="btn sek" id="b-kembali">Bukan pondok saya, cari lagi</button></div>';
   let isi;
+  if (st.akun) {
+    bag.innerHTML = `<div class="kartu">${kepala(st)}
+      <div class="peringatan" role="status" style="margin-top:14px"><b>Pondok ini sudah memiliki akun admin</b>${st.akun_nama && st.akun_nama !== 'ya' ? ` atas nama <b>${esc(st.akun_nama)}</b>` : ''} di Data Pesantren Muhammadiyah. Pondok ini sudah terikat ke akun tersebut, jadi tidak bisa diikatkan lagi ke akun lain.</div>
+      <p style="margin:12px 0 6px"><b>Bila Anda pengurus pondok ini:</b></p>
+      <ol style="margin:0;padding-left:20px"><li>Koordinasikan dulu dengan pemegang akun di pondok Anda untuk mengisi atau memperbarui data.</li><li>Bila pengelola akun berganti, atau akun itu bukan milik pondok Anda, laporkan ke operator LP2 PPM.</li></ol>
+      <div class="baris-aksi"><button type="button" class="btn sek" id="b-kembali">Bukan pondok saya, cari lagi</button><button type="button" class="btn sek" id="b-lapor-akun">Laporkan ke operator</button></div></div>`;
+    $('#b-kembali').onclick = kembaliCari;
+    $('#b-lapor-akun').onclick = () => { const o = { nama: st.nama, kab: st.kab_kota, prov: st.provinsi, cat: 'Pondok sudah punya akun admin. Mohon penggantian/peninjauan pengelola akun.' }; kembaliCari(); bukaLapor(o); };
+    return;
+  }
   if (st.kedaluwarsa) isi = `<div class="galat" role="alert">Token pondok ini sudah kedaluwarsa. Hubungi operator LP2 PPM untuk dibuatkan token baru.</div>`;
   else if (st.sisa <= 0) isi = `<div class="galat" role="alert"><b>Kesempatan membuka token sudah habis.</b> Hubungi operator LP2 PPM untuk mengaktifkannya kembali. Sebutkan nama pondok dan nomor WA Anda.</div>`;
   else if (!waOk && !kodeOk) isi = `<div class="info" role="status">Pondok ini belum punya nomor WA terdaftar, jadi tidak bisa diverifikasi di halaman ini. Hubungi operator LP2 PPM untuk mendapatkan token.</div>`;
   else {
     if (!waOk) S.mode = 'kode'; else if (!kodeOk) S.mode = 'wa';
-    isi = `<p style="margin-top:12px">Kesempatan membuka: ${titik(st.sisa, st.jatah)} <b>${st.sisa}</b> dari ${st.jatah}</p>
+    isi = `${st.akun_ganti ? '<div class="info" role="status" style="margin-top:12px">Pondok ini sudah punya akun admin. Token ini dibuat ulang oleh LP2 PPM untuk <b>penggantian admin</b>.</div>' : ''}<p style="margin-top:12px">Kesempatan membuka: ${titik(st.sisa, st.jatah)} <b>${st.sisa}</b> dari ${st.jatah}</p>
     ${!waOk ? '<div class="info" role="status">Pondok ini belum punya nomor WA terdaftar. Gunakan kode bimtek dari LP2 PPM.</div>' : ''}
     <div class="cek"><input type="checkbox" id="c-ya"><label for="c-ya">Saya admin atau pengurus pondok ini dan berhak memegang tokennya.</label></div>
     ${waOk && kodeOk ? `<div class="mode" role="group" aria-label="Cara verifikasi"><button type="button" data-mode="wa" aria-pressed="${S.mode === 'wa'}">Nomor WA terdaftar</button><button type="button" data-mode="kode" aria-pressed="${S.mode === 'kode'}">Kode bimtek</button></div>` : ''}
@@ -418,7 +428,7 @@ function opDaftar(hal, cari) {
     if (seq !== S.opSeq) return;
     const maks = Math.ceil(d.total / d.per_halaman) || 1;
     $('#o-d').innerHTML = `<p class="muted kecil">${d.total} pondok. Kesempatan habis: ${d.habis}.</p>` + (d.item.length ? d.item.map(o => `<div class="baris"><div><b>${esc(o.nama)}</b><div class="muted kecil">${esc([o.kab_kota, o.provinsi].filter(Boolean).join(', '))} · ${esc(o.id)}</div></div>
-      <div><span class="chip${o.sisa <= 0 ? ' m' : ''}">Sisa ${o.sisa}</span>${o.kedaluwarsa ? '<span class="chip m">Kedaluwarsa</span>' : ''}${o.ada_wa ? '' : '<span class="chip e">Tanpa WA</span>'}${o.jalur === 'kode' ? '<span class="chip e">Dibuka via kode</span>' : ''}<span class="muted kecil">s.d. ${esc(o.berlaku_sampai)}${o.dibuka_terakhir ? ' · dibuka ' + esc(o.dibuka_terakhir) : ''}</span>${o.jalur === 'kode' && o.pemakai ? `<div class="muted kecil">Dibuka oleh: ${esc(o.pemakai)}</div>` : ''}</div>
+      <div><span class="chip${o.sisa <= 0 ? ' m' : ''}">Sisa ${o.sisa}</span>${o.kedaluwarsa ? '<span class="chip m">Kedaluwarsa</span>' : ''}${o.ada_wa ? '' : '<span class="chip e">Tanpa WA</span>'}${o.jalur === 'kode' ? '<span class="chip e">Dibuka via kode</span>' : ''}${o.akun ? `<span class="chip">Sudah punya akun${o.akun_nama && o.akun_nama !== 'ya' ? ': ' + esc(o.akun_nama) : ''}</span>` : ''}<span class="muted kecil">s.d. ${esc(o.berlaku_sampai)}${o.dibuka_terakhir ? ' · dibuka ' + esc(o.dibuka_terakhir) : ''}</span>${o.jalur === 'kode' && o.pemakai ? `<div class="muted kecil">Dibuka oleh: ${esc(o.pemakai)}</div>` : ''}</div>
       <div class="baris-aksi" style="margin:0"><button class="btn sek kecil" type="button" data-akt="${esc(o.id)}">Aktifkan 3×</button><button class="btn bahaya kecil" type="button" data-hps="${esc(o.id)}" data-n="${esc(o.nama)}">Hapus</button></div></div>`).join('') : '<p class="muted">Tidak ada.</p>') +
       `<div class="baris-aksi"><button class="btn sek kecil" type="button" id="o-p" ${hal <= 1 ? 'disabled' : ''}>Sebelumnya</button><span class="muted kecil" style="align-self:center">Halaman ${hal} dari ${maks}</span><button class="btn sek kecil" type="button" id="o-n" ${hal >= maks ? 'disabled' : ''}>Berikutnya</button></div>`;
     $('#o-p').onclick = () => opDaftar(hal - 1, cari); $('#o-n').onclick = () => opDaftar(hal + 1, cari);
