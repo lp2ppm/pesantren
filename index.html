@@ -305,6 +305,17 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .und-grup.perlu>summary{background:var(--emas-bg)}
 .und-grup-isi{border-top:1px solid var(--garis);background:var(--kertas)}
 .und-grup-isi .und-hal{padding:0 14px 12px}
+.und-prov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin-top:12px}
+.und-prov-grid button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;font:inherit;font-size:.9rem;padding:7px 10px;border:1px solid var(--garis);border-radius:var(--r);background:var(--putih);color:var(--tinta);cursor:pointer;min-height:40px}
+.und-prov-grid button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;flex-direction:column}
+.und-prov-grid button small{font-size:.75rem;color:#6b4e00;font-weight:600}
+.und-prov-grid button b{font-variant-numeric:tabular-nums;color:var(--tinta2);font-weight:600}
+.und-prov-grid button:hover{border-color:var(--h500)}
+.und-prov-grid button.perlu{background:var(--emas-bg);border-color:#ead08a}
+.und-prov-grid button[aria-pressed=true]{background:var(--h800);border-color:var(--h800);color:#fff}
+.und-prov-grid button[aria-pressed=true] b,.und-prov-grid button[aria-pressed=true] small{color:#fff}
+.und-panel-kepala{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:16px 0 8px}
+.und-panel-kepala .btn{margin-left:auto}
 .und-buka-semua{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:.9rem;color:var(--tinta2)}
 .und-hal{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:.9rem;color:var(--tinta2)}
 .und-hal .nav-hal{display:flex;gap:6px;align-items:center}
@@ -348,6 +359,10 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .lg-detail{padding:4px 14px 14px 72px}.lg-detail .tbl{font-size:.88rem}
 .chip.lg-akun{background:#e0ecff;color:#1e3a8a}.chip.lg-token{background:var(--emas-bg);color:#6b4e00}.chip.lg-atur{background:#efe7fb;color:#5b21b6}
 @media(max-width:760px){.lg-ev>summary{grid-template-columns:42px minmax(0,1fr)}.lg-ev>summary .chip{grid-column:2}.lg-isi,.lg-oleh{grid-column:2;text-align:left;white-space:normal}.lg-detail{padding-left:14px}}
+.akun-kepala{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:32px}
+.lipat-form>summary{list-style:none}.lipat-form>summary::-webkit-details-marker{display:none}
+.akun-alat{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end;margin-top:8px}
+@media(max-width:760px){.akun-alat{grid-template-columns:1fr}}
 .alasan-cepat{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .und-pilih-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--emas-bg);border:1px solid #ead08a;border-left:5px solid var(--emas);border-radius:var(--r)}
 .und-pilih-bar label{display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:600;cursor:pointer}
@@ -3260,37 +3275,39 @@ function pasangUndangan(el, list, provinsi, users) {
     const q = $('#und-f-cari').value.trim().toLowerCase();
     return list.filter(x => !q || `${x.nama_pesantren} ${x.id_pesantren} ${x.email} ${x.nama_admin} ${x.penerima_nama}`.toLowerCase().includes(q));
   };
-  let grupKini = [];
-  const isiGrup = (det) => {
-    const pv = det.dataset.pv, g = grupKini.find(x => x[0] === pv); if (!g) return;
-    const l = g[1], jh = Math.max(1, Math.ceil(l.length / PER)); let h = Math.min(halGrup[pv] || 1, jh);
-    $('.und-grup-isi', det).innerHTML = `<div class="und-list" style="margin:0;border:0;border-radius:0">${l.slice((h - 1) * PER, h * PER).map(undKartu).join('')}</div>${l.length > PER ? `<div class="und-hal"><span>Menampilkan ${(h - 1) * PER + 1}–${Math.min(h * PER, l.length)} dari ${l.length}</span><span class="nav-hal"><button class="btn sek kecil" type="button" data-hal="-1" ${h <= 1 ? 'disabled' : ''}>Sebelumnya</button><span>Halaman ${h} dari ${jh}</span><button class="btn sek kecil" type="button" data-hal="1" ${h >= jh ? 'disabled' : ''}>Berikutnya</button></span></div>` : ''}`;
-    $$('[data-hal]', det).forEach(b => b.onclick = () => { halGrup[pv] = h + (+b.dataset.hal); isiGrup(det); det.scrollIntoView({ block: 'nearest' }); });
+  let grupKini = [], lKini = [];
+  /* provinsi ditampilkan sebagai kisi tombol yang ringkas; daftar hanya untuk provinsi yang dipilih (atau semua) */
+  const isiPanel = () => {
+    const sel = S.undProvSel, wadah = $('#und-prov-isi'); if (!wadah) return;
+    if (!sel) { wadah.innerHTML = '<p class="muted kecil" style="margin:12px 0 0">Pilih provinsi untuk menampilkan daftarnya, atau pilih <b>Semua provinsi</b>.</p>'; return; }
+    const g = sel === '*' ? ['Semua provinsi', lKini] : grupKini.find(x => x[0] === sel); if (!g) { wadah.innerHTML = ''; return; }
+    const l = g[1], jh = Math.max(1, Math.ceil(l.length / PER)); let h = Math.min(halGrup[sel] || 1, jh);
+    const aju = l.filter(x => x.status === 'diajukan');
+    wadah.innerHTML = `<div class="und-panel-kepala"><b>${esc(g[0])}</b><span class="muted">${l.length} undangan</span>${aju.length && S.undTab === 'diajukan' ? `<label class="pilih-grup"><input type="checkbox" data-pilih-grup="${esc(sel)}" ${aju.every(x => pilih.has(x.id_undangan)) ? 'checked' : ''}> Pilih semua di sini (${aju.length})</label>` : ''}<button class="btn sek kecil" type="button" id="und-tutup-prov">Tutup</button></div>
+      <div class="und-list" style="margin:0">${l.slice((h - 1) * PER, h * PER).map(undKartu).join('')}</div>${l.length > PER ? `<div class="und-hal"><span>Menampilkan ${(h - 1) * PER + 1}–${Math.min(h * PER, l.length)} dari ${l.length}</span><span class="nav-hal"><button class="btn sek kecil" type="button" data-hal="-1" ${h <= 1 ? 'disabled' : ''}>Sebelumnya</button><span>Halaman ${h} dari ${jh}</span><button class="btn sek kecil" type="button" data-hal="1" ${h >= jh ? 'disabled' : ''}>Berikutnya</button></span></div>` : ''}`;
+    $$('[data-hal]', wadah).forEach(b => b.onclick = () => { halGrup[sel] = h + (+b.dataset.hal); isiPanel(); wadah.scrollIntoView({ block: 'nearest' }); });
+    $('#und-tutup-prov').onclick = () => { S.undProvSel = null; gambar(); };
+    const cb = $('[data-pilih-grup]', wadah); if (cb) cb.onchange = () => { aju.forEach(x => { if (cb.checked) pilih.add(x.id_undangan); else pilih.delete(x.id_undangan); }); $$('.und-pilih', wadah).forEach(c => { c.checked = pilih.has(c.dataset.pilih); }); barPilih(); };
   };
   const gambar = () => {
     const dasar = saringDasar(), kel = KEL.find(k => k[0] === S.undTab), cari = !!$('#und-f-cari').value.trim();
     $('#und-tab').innerHTML = KEL.map(([k, n, f]) => `<button type="button" data-tab="${k}" aria-pressed="${k === S.undTab}">${n}<b>${dasar.filter(f).length}</b></button>`).join('');
-    $$('#und-tab [data-tab]').forEach(b => b.onclick = () => { S.undTab = b.dataset.tab; gambar(); });
+    $$('#und-tab [data-tab]').forEach(b => b.onclick = () => { S.undTab = b.dataset.tab; if (S.undTab === 'diajukan' && !S.undProvSel) S.undProvSel = '*'; gambar(); });
     barPilih();
-    const l = dasar.filter(kel[2]).sort((a, b) => (b.status === 'diajukan') - (a.status === 'diajukan'));
+    const l = dasar.filter(kel[2]).sort((a, b) => (b.status === 'diajukan') - (a.status === 'diajukan') || (provPes[a.id_pesantren] || '').localeCompare(provPes[b.id_pesantren] || ''));
+    lKini = l;
     $('#und-lagi').innerHTML = '';
     if (!l.length) { $('#und-daftar').innerHTML = `<p class="muted" style="padding:14px 0;margin:0">${S.undTab === 'diajukan' ? 'Tidak ada pengajuan yang menunggu persetujuan.' : 'Tidak ada undangan yang cocok dengan penyaringan ini.'}</p>`; return; }
     if (!S.undProvPes && !S.undProvGagal) { $('#und-daftar').innerHTML = '<p class="muted kecil" style="padding:14px 0;margin:0"><span class="putar-kecil" aria-hidden="true"></span> Mengelompokkan per provinsi…</p>'; return; }
     const m = {}; l.forEach(x => { const pv = provPes[x.id_pesantren] || 'Provinsi belum diketahui'; (m[pv] = m[pv] || []).push(x); });
     grupKini = Object.entries(m).sort((a, b) => (b[1].some(x => x.status === 'diajukan') - a[1].some(x => x.status === 'diajukan')) || a[0].localeCompare(b[0]));
-    $('#und-daftar').innerHTML = `<div class="und-buka-semua"><span>${l.length} undangan di ${grupKini.length} provinsi. Klik provinsi untuk membuka.</span><span><button class="btn sek kecil" type="button" id="und-tutup-semua">Tutup semua</button></span></div>` +
-      '<div class="und-grup-wadah">' + grupKini.map(([pv, it]) => { const n = it.filter(x => x.status === 'diajukan').length, buka = cari || terbuka.has(pv);
-        return `<details class="und-grup ${n ? 'perlu' : ''}" data-pv="${esc(pv)}" ${buka ? 'open' : ''}><summary>${esc(pv)}${n ? `<span class="chip emas">${n} menunggu persetujuan</span>` : ''}${n && S.undTab === 'diajukan' ? `<label class="pilih-grup"><input type="checkbox" data-pilih-grup="${esc(pv)}" ${it.filter(x => x.status === 'diajukan').every(x => pilih.has(x.id_undangan)) ? 'checked' : ''}> Pilih semua</label>` : ''}<span class="jml">${it.length} undangan</span></summary><div class="und-grup-isi"></div></details>`; }).join('') + '</div>';
-    $$('#und-daftar .und-grup').forEach(det => {
-      if (det.open) isiGrup(det);
-      det.addEventListener('toggle', () => { if (det.open) { isiGrup(det); if (!cari) terbuka.add(det.dataset.pv); } else { if (!cari) terbuka.delete(det.dataset.pv); $('.und-grup-isi', det).innerHTML = ''; } });
-    });
-    $('#und-tutup-semua').onclick = () => { terbuka.clear(); $$('#und-daftar .und-grup[open]').forEach(d => { d.open = false; }); };
-    $$('#und-daftar [data-pilih-grup]').forEach(cb => cb.onchange = () => {
-      const g = grupKini.find(x => x[0] === cb.dataset.pilihGrup); if (!g) return;
-      g[1].filter(x => x.status === 'diajukan').forEach(x => { if (cb.checked) pilih.add(x.id_undangan); else pilih.delete(x.id_undangan); });
-      const det = cb.closest('.und-grup'); $$('.und-pilih', det).forEach(c => { c.checked = pilih.has(c.dataset.pilih); }); barPilih();
-    });
+    if (S.undProvSel === undefined) S.undProvSel = S.undTab === 'diajukan' ? '*' : null;
+    if (cari) S.undProvSel = '*';
+    else if (S.undProvSel && S.undProvSel !== '*' && !m[S.undProvSel]) S.undProvSel = null;
+    $('#und-daftar').innerHTML = `<div class="und-prov-grid" role="group" aria-label="Pilih provinsi"><button type="button" data-pv="*" aria-pressed="${S.undProvSel === '*'}"><span>Semua provinsi</span><b>${l.length}</b></button>${grupKini.map(([pv, it]) => { const n = it.filter(x => x.status === 'diajukan').length;
+      return `<button type="button" data-pv="${esc(pv)}" class="${n ? 'perlu' : ''}" aria-pressed="${S.undProvSel === pv}" title="${esc(pv)}"><span>${esc(pv)}${n ? `<small>${n} menunggu</small>` : ''}</span><b>${it.length}</b></button>`; }).join('')}</div><div id="und-prov-isi"></div>`;
+    $$('#und-daftar [data-pv]').forEach(b => b.onclick = () => { S.undProvSel = S.undProvSel === b.dataset.pv ? null : b.dataset.pv; $$('#und-daftar [data-pv]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.pv === S.undProvSel))); isiPanel(); });
+    isiPanel();
   };
   /* pilih banyak pengajuan lalu setujui atau tolak sekaligus */
   const pilih = S.undPilih || (S.undPilih = new Set());
@@ -3528,7 +3545,8 @@ async function pagePengguna({ el, ok }) {
   const pesanSaya = u => u.id_user === S.user.id_user;
   el.innerHTML = `<div class="wrap"><div class="judul-hal"><h1 style="font-size:clamp(1.5rem,3vw,2.1rem)">Pengguna</h1></div>${tabPanel('/panel/pengguna')}
     ${kelolaUnd ? undanganHtml(und, metaP.provinsi) : ''}
-    <form class="form-seksi seksi-tegas" id="f-user" novalidate style="margin-bottom:30px"><h2>Buat akun baru</h2><div class="grid-form">
+    <div class="akun-kepala"><h2 style="margin:0">Akun pengguna</h2><details class="lipat-form" id="d-user"><summary class="btn sek kecil">Buat akun baru</summary></details></div>
+    <form class="form-seksi seksi-tegas" id="f-user" novalidate style="margin:12px 0 16px" hidden><h2>Buat akun baru</h2><div class="grid-form">
       <div class="fl"><label for="u-email">Email</label><input id="u-email" type="email" autocomplete="off"></div>
       <div class="fl"><label for="u-nama">Nama</label><input id="u-nama" type="text" autocomplete="off"></div>
       <div class="fl"><label for="u-role">Peran</label><select id="u-role">${perans.map(r => `<option value="${r}">${ROLE_LABEL[r]}</option>`).join('')}</select></div>
@@ -3537,18 +3555,42 @@ async function pagePengguna({ el, ok }) {
       <div class="fl ac" id="u-pes-bungkus"><label for="u-pes">Pesantren (untuk admin pondok)</label><input id="u-pes" type="text" placeholder="Ketik nama pesantren…" autocomplete="off"><input id="u-pes-id" type="hidden"></div>
       <div class="penuh"><div id="u-err" class="galat" role="alert" style="display:none;margin:0 0 12px"></div><button class="btn" type="submit">Buat akun</button></div>
     </div></form>
-    <div class="hasil-info"><span><b>${users.length}</b> akun</span></div>
-    <div class="tabel-bungkus"><table class="tbl"><thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Pesantren / cakupan</th><th>Status</th><th>Login terakhir</th><th></th></tr></thead><tbody>
-    ${users.map(u => `<tr><td>${esc(u.nama)}</td><td class="potong">${esc(u.email)}</td><td>${esc(ROLE_LABEL[u.role] || u.role)}</td><td>${u.id_pesantren ? `<a href="#/pesantren/${esc(u.id_pesantren)}" class="id-pes">${esc(u.id_pesantren)}</a><small class="nm-pes" data-nm="${esc(u.id_pesantren)}">${esc(namaPesantren(u.id_pesantren))}</small>` : (wilTeks(u) || '<span class="muted">—</span>')}</td><td><span class="chip ${u.aktif ? '' : 'merah'}">${u.aktif ? 'Aktif' : 'Nonaktif'}</span>${u.wajib_ganti ? ' <span class="chip emas">Password sementara</span>' : ''}</td><td class="nowrap">${esc(u.login_terakhir) || '<span class="muted">Belum pernah</span>'}</td>
+    <div class="akun-alat">
+      <div class="fl"><label for="ak-q">Cari akun</label><input id="ak-q" type="search" autocomplete="off" placeholder="Nama, email, ID, atau nama pondok"></div>
+      <div class="fl"><label for="ak-r">Peran</label><select id="ak-r"><option value="">Semua peran</option>${[...new Set(users.map(u => u.role))].map(r => `<option value="${esc(r)}">${esc(ROLE_LABEL[r] || r)} (${users.filter(u => u.role === r).length})</option>`).join('')}</select></div>
+      <div class="fl"><label for="ak-s">Status</label><select id="ak-s"><option value="">Semua status</option><option value="aktif">Aktif</option><option value="non">Nonaktif</option><option value="sementara">Password sementara</option><option value="belum">Belum pernah masuk</option></select></div>
+    </div>
+    <div class="hasil-info" id="ak-info"></div>
+    <div class="tabel-bungkus"><table class="tbl"><thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Pesantren / cakupan</th><th>Status</th><th>Login terakhir</th><th></th></tr></thead><tbody id="ak-isi"></tbody></table></div><div id="ak-hal"></div>
+    </tbody></table></div></div>`;
+  pasangAutocomplete($('#u-pes-bungkus'), '#u-pes', '#u-pes-id');
+  S.namaPesKecil = Object.assign(S.namaPesKecil || {}, ...(und || []).map(x => ({ [x.id_pesantren]: x.nama_pesantren })));
+  /* daftar akun: cari, saring peran/status, 25 per halaman */
+  const barisAkun = u => `<tr><td>${esc(u.nama)}</td><td class="potong">${esc(u.email)}</td><td>${esc(ROLE_LABEL[u.role] || u.role)}</td><td>${u.id_pesantren ? `<a href="#/pesantren/${esc(u.id_pesantren)}" class="id-pes">${esc(u.id_pesantren)}</a><small class="nm-pes" data-nm="${esc(u.id_pesantren)}">${esc(namaPesantren(u.id_pesantren))}</small>` : (wilTeks(u) || '<span class="muted">—</span>')}</td><td><span class="chip ${u.aktif ? '' : 'merah'}">${u.aktif ? 'Aktif' : 'Nonaktif'}</span>${u.wajib_ganti ? ' <span class="chip emas">Password sementara</span>' : ''}</td><td class="nowrap">${esc(u.login_terakhir) || '<span class="muted">Belum pernah</span>'}</td>
       <td class="nowrap">${pesanSaya(u) ? '<span class="muted kecil">Akun Anda</span>' : `<details class="menu-aksi"><summary class="btn sek kecil" aria-label="Kelola akun ${esc(u.email)}">Kelola</summary><div class="menu" role="menu">
         <button type="button" role="menuitem" data-reset="${esc(u.id_user)}" data-e="${esc(u.email)}">Reset password</button>
         ${u.role === 'admin_pondok' ? `<button type="button" role="menuitem" data-ganti-email="${esc(u.id_user)}">Ganti email</button>` : ''}
         <button type="button" role="menuitem" class="${u.aktif ? 'bahaya' : ''}" data-aktif="${esc(u.id_user)}" data-to="${u.aktif ? '0' : '1'}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
-        <hr><button type="button" role="menuitem" class="bahaya" data-hapus-akun="${esc(u.id_user)}" data-e="${esc(u.email)}">Hapus akun</button></div></details>`}</td></tr>`).join('')}
-    </tbody></table></div></div>`;
-  pasangAutocomplete($('#u-pes-bungkus'), '#u-pes', '#u-pes-id');
-  S.namaPesKecil = Object.assign(S.namaPesKecil || {}, ...(und || []).map(x => ({ [x.id_pesantren]: x.nama_pesantren })));
+        <hr><button type="button" role="menuitem" class="bahaya" data-hapus-akun="${esc(u.id_user)}" data-e="${esc(u.email)}">Hapus akun</button></div></details>`}</td></tr>`;
+  const AKP = 25, ak = S.akunSaring || (S.akunSaring = { q: '', r: '', s: '', h: 1 });
+  const gambarAkun = () => {
+    const q = ak.q.toLowerCase();
+    const l = users.filter(u => (!ak.r || u.role === ak.r) && (!ak.s || (ak.s === 'aktif' ? u.aktif : ak.s === 'non' ? !u.aktif : ak.s === 'sementara' ? u.wajib_ganti : !u.login_terakhir))
+      && (!q || `${u.nama} ${u.email} ${u.id_pesantren} ${namaPesantren(u.id_pesantren)} ${wilTeks(u) || ''}`.toLowerCase().includes(q)));
+    const jh = Math.max(1, Math.ceil(l.length / AKP)); if (ak.h > jh) ak.h = jh;
+    $('#ak-info').innerHTML = `<span><b>${l.length}</b> dari ${users.length} akun</span>`;
+    $('#ak-isi').innerHTML = l.length ? l.slice((ak.h - 1) * AKP, ak.h * AKP).map(barisAkun).join('') : '<tr><td colspan="7" class="muted">Tidak ada akun yang cocok.</td></tr>';
+    $('#ak-hal').innerHTML = l.length > AKP ? `<div class="und-hal"><span>Menampilkan ${(ak.h - 1) * AKP + 1}–${Math.min(ak.h * AKP, l.length)} dari ${l.length}</span><span class="nav-hal"><button class="btn sek kecil" type="button" data-akh="-1" ${ak.h <= 1 ? 'disabled' : ''}>Sebelumnya</button><span>Halaman ${ak.h} dari ${jh}</span><button class="btn sek kecil" type="button" data-akh="1" ${ak.h >= jh ? 'disabled' : ''}>Berikutnya</button></span></div>` : '';
+    $$('#ak-hal [data-akh]').forEach(b => b.onclick = () => { ak.h += +b.dataset.akh; gambarAkun(); $('#ak-info').scrollIntoView({ block: 'nearest' }); });
+    isiNamaPesantren($('#ak-isi'));
+  };
+  $('#ak-q').value = ak.q; $('#ak-r').value = ak.r; $('#ak-s').value = ak.s;
+  $('#ak-q').oninput = debounce(() => { ak.q = $('#ak-q').value.trim(); ak.h = 1; gambarAkun(); }, 200);
+  $('#ak-r').onchange = () => { ak.r = $('#ak-r').value; ak.h = 1; gambarAkun(); };
+  $('#ak-s').onchange = () => { ak.s = $('#ak-s').value; ak.h = 1; gambarAkun(); };
+  gambarAkun();
   isiNamaPesantren(el);
+  $('#d-user').addEventListener('toggle', () => { $('#f-user').hidden = !$('#d-user').open; $('#d-user summary').textContent = $('#d-user').open ? 'Tutup formulir' : 'Buat akun baru'; if ($('#d-user').open) $('#u-email').focus(); });
   if (kelolaUnd) pasangUndangan(el, und, metaP.provinsi, users);
   const tg = () => {
     const r = $('#u-role').value;
