@@ -323,6 +323,7 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .und-ringkas:has(.und-pilih){padding-left:30px}
 .pilih-grup{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.88rem;margin:0;cursor:pointer}
 .pilih-grup input{width:18px;height:18px;accent-color:var(--h700);margin:0}
+.alasan-cepat{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .und-pilih-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--emas-bg);border:1px solid #ead08a;border-left:5px solid var(--emas);border-radius:var(--r)}
 .und-pilih-bar label{display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:600;cursor:pointer}
 .und-pilih-bar input{width:20px;height:20px;accent-color:var(--h700);margin:0}
@@ -1172,6 +1173,53 @@ function konfirmasi(judul, pesan, ya, bahaya) {
       <div class="dlg-aksi"><button class="btn sek" data-x="0">Batal</button><button class="btn ${bahaya ? 'bahaya' : ''}" data-x="1">${esc(ya || 'Lanjutkan')}</button></div>`);
     d.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (b) { res(b.dataset.x === '1'); d.close(); } });
     d.addEventListener('cancel', () => res(false));
+  });
+}
+/* Alasan penolakan siap pakai: operator cukup memilih, admin pondok memperbaiki sendiri lalu mengirim ulang dengan token yang sama */
+const ALASAN_TOLAK = [
+  ['Email keliru', 'Email yang diajukan keliru. Silakan kirim ulang dengan email yang benar memakai token yang sama.'],
+  ['Nama belum lengkap', 'Nama admin belum lengkap. Tulis nama lengkap pengelola data pondok, lalu kirim ulang.'],
+  ['WA tidak aktif', 'Nomor WA tidak bisa dihubungi. Isi nomor WA yang aktif, lalu kirim ulang.'],
+  ['Bukan pengurus', 'Pengaju belum terkonfirmasi sebagai pengurus pondok ini. Hubungi LP2 PPM untuk konfirmasi.']
+];
+const pilihAlasan = id => `<div class="alasan-cepat" role="group" aria-label="Alasan siap pakai">${ALASAN_TOLAK.map(([l, t]) => `<button type="button" class="btn sek kecil" data-alasan="${esc(t)}" data-untuk="${id}">${esc(l)}</button>`).join('')}</div>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-alasan]'); if (!b) return; const t = document.getElementById(b.dataset.untuk); if (t) { t.value = b.dataset.alasan; t.focus(); } });
+/* Ganti email akun admin pondok. Server tidak mengizinkan email diubah, jadi dibuat akun pengganti (nama, peran, dan pondok sama)
+   lalu akun lama dihapus. Akun baru memakai password sementara yang wajib diganti saat masuk pertama. */
+function gantiEmail(u) {
+  if (!u) return;
+  const d = modal(`<div class="dlg-isi"><h2>Ganti email akun</h2>
+    <p><b>${esc(u.nama)}</b> · ${esc(u.id_pesantren)}<br><span class="muted">Email sekarang: ${esc(u.email)}</span></p>
+    <div class="fl" style="margin-top:12px"><label for="ge-1">Email baru</label><input id="ge-1" type="email" autocomplete="off" spellcheck="false"></div>
+    <div class="fl" style="margin-top:10px"><label for="ge-2">Ulangi email baru</label><input id="ge-2" type="email" autocomplete="off" spellcheck="false"></div>
+    <p class="kecil muted" style="margin-top:10px">Akun dengan email lama diganti akun baru untuk pondok yang sama. Pemilik akun masuk dengan password sementara yang tampil setelah ini, lalu membuat password sendiri.</p>
+    <div id="ge-e" class="galat" style="display:none;margin:10px 0 0"></div></div>
+    <div class="dlg-aksi"><button class="btn sek" data-x="0">Batal</button><button class="btn" data-x="1">Ganti email</button></div>`);
+  const salah = t => { const e = $('#ge-e', d); e.textContent = t; e.style.display = 'block'; };
+  $('#ge-1', d).focus();
+  d.addEventListener('click', async ev => {
+    const x = ev.target.closest('[data-x]'); if (!x) return;
+    if (x.dataset.x === '0') { d.close(); return; }
+    const a = $('#ge-1', d).value.trim().toLowerCase(), b = $('#ge-2', d).value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) return salah('Format email baru tidak valid.');
+    if (a !== b) return salah('Kedua isian email belum sama.');
+    if (a === String(u.email).toLowerCase()) return salah('Email baru sama dengan email sekarang.');
+    const lepas = sibuk(x, 'Membuat akun pengganti…'); let baru;
+    try { baru = (await api('saveUser', { email: a, nama: u.nama, role: 'admin_pondok', id_pesantren: u.id_pesantren })).akun; }
+    catch (er) { lepas(); return salah(er.message); }
+    lepas.teks('Menghapus akun lama…');
+    let catatan = '';
+    try { await api('deleteUser', { id_user: u.id_user }); } catch (er) { catatan = ` Akun lama (${u.email}) belum terhapus: ${er.message} Hapus manual dari daftar akun.`; }
+    d.close();
+    const url = location.origin + location.pathname, pesan = `Assalamu'alaikum ${u.nama},\nemail akun Data Pesantren Muhammadiyah sudah diperbaiki.\n\nEmail: ${baru.email}\nPassword sementara: ${baru.password_awal}\n\nMasuk di ${url}#/masuk lalu buat password baru.`;
+    const r = modal(`<div class="dlg-isi"><h2>Email akun diganti</h2><p>Akun <b>${esc(u.nama)}</b> sekarang memakai email baru.${esc(catatan)}</p>
+      <p style="margin-top:10px"><b>Email:</b> ${esc(baru.email)}</p><div class="rahasia">${esc(baru.password_awal)}</div>
+      <p class="kecil muted">Password sementara hanya tampil sekali. Kirim ke pemilik akun lewat WA pribadi, bukan di grup.</p></div>
+      <div class="dlg-aksi"><button class="btn sek" data-x="salin">Salin pesan untuk WA</button><button class="btn" data-x="tutup">Selesai</button></div>`);
+    r.addEventListener('click', e2 => { const bt = e2.target.closest('[data-x]'); if (!bt) return;
+      if (bt.dataset.x === 'salin') (navigator.clipboard ? navigator.clipboard.writeText(pesan) : Promise.reject()).then(() => toast('Pesan disalin.'), () => toast('Salin manual dari kotak kuning.', 'galat'));
+      else r.close(); });
+    r.addEventListener('close', () => render(), { once: true });
   });
 }
 function tampilRahasia(judul, intro, email, pw) {
@@ -3220,7 +3268,7 @@ function pasangUndangan(el, list, provinsi, users) {
     if (k === 'setuju') {
       if (!await konfirmasi(`Setujui ${dipilih.length} pengajuan?`, `Akun admin pondok dibuat untuk ${dipilih.length} pengajuan (${cocok.length} nomor WA cocok, ${lain.length} tidak cocok atau tanpa pembanding). Bila ada yang keliru, cabut atau hapus aksesnya nanti di daftar pengguna.`, 'Setujui semua')) return;
     } else {
-      const d = modal(`<form method="dialog"><div class="dlg-isi"><h2>Tolak ${dipilih.length} pengajuan?</h2><p class="muted">Alasan ditampilkan kepada pengaju.</p><div class="fl"><label for="tp-al">Alasan (opsional)</label><textarea id="tp-al" maxlength="300" rows="2"></textarea></div></div><div class="dlg-aksi"><button class="btn sek" value="batal">Batal</button><button class="btn bahaya" value="ya">Tolak semua</button></div></form>`);
+      const d = modal(`<form method="dialog"><div class="dlg-isi"><h2>Tolak ${dipilih.length} pengajuan?</h2><p class="muted">Alasan ditampilkan kepada pengaju.</p>${pilihAlasan('tp-al')}<div class="fl" style="margin-top:10px"><label for="tp-al">Alasan (opsional)</label><textarea id="tp-al" maxlength="300" rows="2"></textarea></div></div><div class="dlg-aksi"><button class="btn sek" value="batal">Batal</button><button class="btn bahaya" value="ya">Tolak semua</button></div></form>`);
       const v = await new Promise(r => d.addEventListener('close', () => r(d.returnValue), { once: true })); if (v !== 'ya') return; catatan = $('#tp-al', d) ? $('#tp-al', d).value : '';
     }
     const tombol = $(k === 'setuju' ? '#und-p-setuju' : '#und-p-tolak'), lepas = sibuk(tombol, 'Memproses…');
@@ -3401,7 +3449,7 @@ function pasangUndangan(el, list, provinsi, users) {
         const lepas = sibuk(t, 'Mencabut…');
         try { const r = await api('putuskanUndangan', { id_undangan: id, keputusan: 'cabut' }); toast(r.pesan); render(); } catch (x) { lepas(); throw x; }
       } else if (k === 'tolak') {
-        const d = modal(`<div class="dlg-isi"><h2>Tolak pengajuan</h2><p>Tulis alasan agar admin pondok tahu apa yang perlu diperbaiki. Alasan ini tampil di halaman token mereka.</p><div class="fl" style="margin-top:10px"><label for="al-t">Alasan</label><textarea id="al-t" rows="3" maxlength="300"></textarea></div><div id="al-e" class="galat" style="display:none;margin:10px 0 0"></div></div>
+        const d = modal(`<div class="dlg-isi"><h2>Tolak pengajuan</h2><p>Tulis alasan agar admin pondok tahu apa yang perlu diperbaiki. Alasan ini tampil di halaman token mereka.</p><p class="kecil muted" style="margin:10px 0 0">Pilih alasan siap pakai atau tulis sendiri:</p>${pilihAlasan('al-t')}<div class="fl" style="margin-top:10px"><label for="al-t">Alasan</label><textarea id="al-t" rows="3" maxlength="300"></textarea></div><div id="al-e" class="galat" style="display:none;margin:10px 0 0"></div></div>
           <div class="dlg-aksi"><button class="btn sek" data-x="0">Batal</button><button class="btn bahaya" data-x="1">Tolak pengajuan</button></div>`);
         d.addEventListener('click', async ev => {
           const x = ev.target.closest('[data-x]'); if (!x) return;
@@ -3446,7 +3494,7 @@ async function pagePengguna({ el, ok }) {
     <div class="hasil-info"><span><b>${users.length}</b> akun</span></div>
     <div class="tabel-bungkus"><table class="tbl"><thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Pesantren / cakupan</th><th>Status</th><th>Login terakhir</th><th></th></tr></thead><tbody>
     ${users.map(u => `<tr><td>${esc(u.nama)}</td><td class="potong">${esc(u.email)}</td><td>${esc(ROLE_LABEL[u.role] || u.role)}</td><td class="${u.id_pesantren ? 'nowrap' : ''}">${u.id_pesantren ? `<a href="#/pesantren/${esc(u.id_pesantren)}">${esc(u.id_pesantren)}</a>` : (wilTeks(u) || '<span class="muted">—</span>')}</td><td><span class="chip ${u.aktif ? '' : 'merah'}">${u.aktif ? 'Aktif' : 'Nonaktif'}</span>${u.wajib_ganti ? ' <span class="chip emas">Password sementara</span>' : ''}</td><td class="nowrap">${esc(u.login_terakhir) || '<span class="muted">Belum pernah</span>'}</td>
-      <td class="nowrap">${pesanSaya(u) ? '<span class="muted kecil">Akun Anda</span>' : `<button class="btn sek kecil" type="button" data-reset="${esc(u.id_user)}" data-e="${esc(u.email)}">Reset password</button> <button class="btn ${u.aktif ? 'bahaya' : 'sek'} kecil" type="button" data-aktif="${esc(u.id_user)}" data-to="${u.aktif ? '0' : '1'}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button> <button class="btn bahaya kecil" type="button" data-hapus-akun="${esc(u.id_user)}" data-e="${esc(u.email)}" aria-label="Hapus akun ${esc(u.email)}">Hapus</button>`}</td></tr>`).join('')}
+      <td class="nowrap">${pesanSaya(u) ? '<span class="muted kecil">Akun Anda</span>' : `<button class="btn sek kecil" type="button" data-reset="${esc(u.id_user)}" data-e="${esc(u.email)}">Reset password</button> <button class="btn ${u.aktif ? 'bahaya' : 'sek'} kecil" type="button" data-aktif="${esc(u.id_user)}" data-to="${u.aktif ? '0' : '1'}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button> ${u.role === 'admin_pondok' ? `<button class="btn sek kecil" type="button" data-ganti-email="${esc(u.id_user)}">Ganti email</button> ` : ''}<button class="btn bahaya kecil" type="button" data-hapus-akun="${esc(u.id_user)}" data-e="${esc(u.email)}" aria-label="Hapus akun ${esc(u.email)}">Hapus</button>`}</td></tr>`).join('')}
     </tbody></table></div></div>`;
   pasangAutocomplete($('#u-pes-bungkus'), '#u-pes', '#u-pes-id');
   if (kelolaUnd) pasangUndangan(el, und, metaP.provinsi, users);
@@ -3477,7 +3525,8 @@ async function pagePengguna({ el, ok }) {
     } catch (x) { if (!x.ditangani) { er.textContent = x.message; er.style.display = 'block'; } lepas(); }
   };
   el.onclick = async e => {
-    const rs = e.target.closest('[data-reset]'), ak = e.target.closest('[data-aktif]'), hp = e.target.closest('[data-hapus-akun]');
+    const rs = e.target.closest('[data-reset]'), ak = e.target.closest('[data-aktif]'), hp = e.target.closest('[data-hapus-akun]'), ge = e.target.closest('[data-ganti-email]');
+    if (ge) gantiEmail(users.find(u => u.id_user === ge.dataset.gantiEmail));
     if (rs) {
       if (!await konfirmasi('Reset password?', `Password ${rs.dataset.e} diganti dengan password sementara. Password lama tidak berlaku lagi.`, 'Reset password', true)) return;
       const lepas = sibuk(rs, 'Mereset…');
