@@ -334,6 +334,20 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .menu-aksi .menu button:hover,.menu-aksi .menu button:focus-visible{background:var(--h50)}
 .menu-aksi .menu button.bahaya{color:#b42318}
 .menu-aksi .menu hr{border:0;border-top:1px solid var(--garis2);margin:4px 0}
+.lg-ev{border-top:1px solid var(--garis2)}.lg-ev:first-child{border-top:0}
+.lg-ev>summary{display:grid;grid-template-columns:46px auto minmax(0,1fr) minmax(0,200px);gap:4px 12px;align-items:baseline;padding:9px 14px;cursor:pointer;list-style:none;font-size:.92rem}
+.lg-ev>summary::-webkit-details-marker{display:none}
+.lg-ev>summary:hover{background:var(--h50)}
+.lg-jam{font-variant-numeric:tabular-nums;color:var(--tinta2)}
+.lg-isi{min-width:0;display:flex;flex-direction:column}
+.lg-ubah,.lg-pes{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg-pes{font-size:.8rem;color:var(--tinta2)}
+.lg-ev[open] .lg-ubah,.lg-ev[open] .lg-pes{white-space:normal}
+.lg-oleh{font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.lg-lama{color:#9a3412;text-decoration:line-through;text-decoration-color:#9a341266}.lg-baru{color:var(--h800);font-weight:600}
+.lg-detail{padding:4px 14px 14px 72px}.lg-detail .tbl{font-size:.88rem}
+.chip.lg-akun{background:#e0ecff;color:#1e3a8a}.chip.lg-token{background:var(--emas-bg);color:#6b4e00}.chip.lg-atur{background:#efe7fb;color:#5b21b6}
+@media(max-width:760px){.lg-ev>summary{grid-template-columns:42px minmax(0,1fr)}.lg-ev>summary .chip{grid-column:2}.lg-isi,.lg-oleh{grid-column:2;text-align:left;white-space:normal}.lg-detail{padding-left:14px}}
 .alasan-cepat{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .und-pilih-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--emas-bg);border:1px solid #ead08a;border-left:5px solid var(--emas);border-radius:var(--r)}
 .und-pilih-bar label{display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:600;cursor:pointer}
@@ -4292,24 +4306,67 @@ async function pageIsian({ el, ok }) {
   };
 }
 
+/* Riwayat perubahan: perubahan dalam satu aksi digabung jadi satu baris, dikelompokkan per hari dalam akordion,
+   dengan saringan jenis dan pencarian langsung, supaya tidak memanjang ke bawah. */
+const AKSI_LABEL = { ubah: 'Ubah data', buat: 'Tambah pesantren', verifikasi: 'Verifikasi', unggah: 'Unggah dokumen', hapus_dok: 'Hapus dokumen', sampul: 'Ganti sampul',
+  user_buat: 'Buat akun', user_ubah: 'Ubah akun', user_hapus: 'Hapus akun', reset_password: 'Reset password', ganti_password: 'Ganti password',
+  undangan_buat: 'Buat token', undangan_massal: 'Token massal', undangan_ajukan: 'Pengajuan akun', undangan_setuju: 'Setujui pengajuan', undangan_tolak: 'Tolak pengajuan', undangan_cabut: 'Cabut token',
+  config: 'Pengaturan situs', unggah_aset: 'Unggah aset', kelola_isian: 'Kelola isian' };
+const JENIS_LOG = [['semua', 'Semua'], ['data', 'Data pesantren'], ['akun', 'Akun'], ['token', 'Token & pengajuan'], ['atur', 'Pengaturan']];
+const jenisLog = a => /^(user_|reset_password|ganti_password)/.test(a) ? 'akun' : /^undangan/.test(a) ? 'token' : /^(config|unggah_aset|kelola_isian)/.test(a) ? 'atur' : 'data';
+function tglLog(w) {
+  const t = String(w || '').slice(0, 10), d = new Date(t + 'T00:00:00'), h = new Date(); h.setHours(0, 0, 0, 0);
+  const sel = Math.round((h - d) / 86400000);
+  if (isNaN(sel)) return t || 'Tanpa tanggal';
+  return sel === 0 ? 'Hari ini' : sel === 1 ? 'Kemarin' : d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
 async function pageLog({ el, q, ok }) {
   if (!perluStaf(el)) return;
   document.title = 'Riwayat perubahan — Panel';
   el.innerHTML = muat();
-  const data = await api('logList', { id_pesantren: q.id_pesantren, email: q.email, aksi: q.aksi, limit: 200 });
+  const data = await api('logList', { id_pesantren: q.id_pesantren, email: q.email, aksi: q.aksi, limit: 500 });
   if (!ok()) return;
-  const AKSI = ['ubah', 'buat', 'verifikasi', 'unggah', 'hapus_dok', 'user_buat', 'user_ubah', 'reset_password', 'ganti_password', 'config', 'unggah_aset'];
+  /* gabungkan baris log yang berasal dari satu aksi (waktu, pelaku, aksi, pesantren sama) */
+  const ev = [];
+  data.forEach(o => { const k = [o.waktu, o.email, o.aksi, o.id_pesantren].join('|'), l = ev[ev.length - 1];
+    if (l && l.k === k) l.it.push(o); else ev.push({ k, waktu: o.waktu, email: o.email, aksi: o.aksi, id: o.id_pesantren, it: [o] }); });
+  let jenis = 'semua', kata = '';
+  const terbuka = new Set(), batas = {};
   el.innerHTML = `<div class="wrap"><div class="judul-hal"><h1 style="font-size:clamp(1.5rem,3vw,2.1rem)">Riwayat perubahan</h1></div>${tabPanel('/panel/log')}
-    <form class="filter" id="f-lg" style="grid-template-columns:repeat(3,minmax(0,1fr)) auto">
-      <div class="fl"><label for="l-id">ID pesantren</label><input id="l-id" type="text" value="${esc(q.id_pesantren || '')}" placeholder="PSN-0001"></div>
-      <div class="fl"><label for="l-em">Email pelaku</label><input id="l-em" type="text" value="${esc(q.email || '')}"></div>
-      <div class="fl"><label for="l-ak">Aksi</label><select id="l-ak"><option value="">Semua</option>${AKSI.map(a => `<option ${q.aksi === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
-      <button class="btn" type="submit">Terapkan</button></form>
-    <div class="hasil-info"><span>${data.length} catatan terbaru${data.length >= 200 ? ' (dibatasi 200)' : ''}</span></div>
-    ${data.length === 0 ? '<div class="kosong-hal"><p>Belum ada catatan perubahan.</p></div>' : `<div class="tabel-bungkus"><table class="tbl"><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Pesantren</th><th>Kolom</th><th>Sebelum</th><th>Sesudah</th></tr></thead><tbody>
-    ${data.map(o => `<tr><td class="nowrap">${esc(o.waktu)}</td><td class="potong">${esc(o.email)}</td><td><span class="chip">${esc(o.aksi)}</span></td><td class="nowrap">${o.id_pesantren ? `<a href="#/pesantren/${esc(o.id_pesantren)}">${esc(o.id_pesantren)}</a>` : ''}</td><td class="nowrap">${esc(LABEL[o.kolom] || o.kolom)}</td><td class="potong">${esc(o.nilai_lama)}</td><td class="potong">${esc(o.nilai_baru)}</td></tr>`).join('')}
-    </tbody></table></div>`}</div>`;
-  $('#f-lg').onsubmit = e => { e.preventDefault(); go('/panel/log' + qs({ id_pesantren: $('#l-id').value.trim(), email: $('#l-em').value.trim(), aksi: $('#l-ak').value })); };
+    ${q.id_pesantren || q.email || q.aksi ? `<p class="kecil" style="margin:0 0 10px">Disaring: ${[q.id_pesantren && 'pesantren ' + q.id_pesantren, q.email && 'pelaku ' + q.email, q.aksi && 'aksi ' + q.aksi].filter(Boolean).map(esc).join(', ')} · <a href="#/panel/log">Tampilkan semua</a></p>` : ''}
+    <div class="und-tab" id="lg-jenis" role="group" aria-label="Jenis perubahan" style="margin-top:0"></div>
+    <div class="fl" style="margin-top:12px"><label for="lg-q">Cari pesantren, ID, pelaku, atau isian</label><input id="lg-q" type="search" autocomplete="off" placeholder="Ketik untuk menyaring…"></div>
+    <div class="hasil-info" id="lg-info"></div><div id="lg-daftar"></div></div>`;
+  const cocok = e => (jenis === 'semua' || jenisLog(e.aksi) === jenis) && (!kata || `${e.id} ${namaPesantren(e.id)} ${e.email} ${AKSI_LABEL[e.aksi] || e.aksi} ${e.it.map(o => `${LABEL[o.kolom] || o.kolom} ${o.nilai_lama} ${o.nilai_baru}`).join(' ')}`.toLowerCase().includes(kata));
+  const ringkasEv = e => { const kol = [...new Set(e.it.map(o => LABEL[o.kolom] || o.kolom).filter(Boolean))];
+    if (e.it.length === 1) { const o = e.it[0]; return `<b>${esc(LABEL[o.kolom] || o.kolom || '')}</b>${o.nilai_lama || o.nilai_baru ? `: <span class="lg-lama">${esc(o.nilai_lama || '—')}</span> → <span class="lg-baru">${esc(o.nilai_baru || '—')}</span>` : ''}`; }
+    return `${e.it.length} isian: ${esc(kol.slice(0, 4).join(', '))}${kol.length > 4 ? ` dan ${kol.length - 4} lainnya` : ''}`; };
+  const barisEv = e => `<details class="lg-ev"><summary><span class="lg-jam">${esc(String(e.waktu).slice(11, 16))}</span><span class="chip lg-${jenisLog(e.aksi)}">${esc(AKSI_LABEL[e.aksi] || String(e.aksi || '').replace(/_/g, ' '))}</span>
+      <span class="lg-isi"><span class="lg-ubah">${ringkasEv(e)}</span>${e.id ? `<small class="lg-pes"><a href="#/pesantren/${esc(e.id)}">${esc(e.id)}</a>${namaPesantren(e.id) ? ' · ' + esc(namaPesantren(e.id)) : ''}</small>` : ''}</span>
+      <span class="lg-oleh muted">${esc(e.email || 'sistem')}</span></summary>
+      <div class="lg-detail"><table class="tbl"><thead><tr><th>Isian</th><th>Sebelum</th><th>Sesudah</th></tr></thead><tbody>${e.it.map(o => `<tr><td>${esc(LABEL[o.kolom] || o.kolom)}</td><td class="potong">${esc(o.nilai_lama) || '<span class="muted">—</span>'}</td><td class="potong">${esc(o.nilai_baru) || '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table>
+      <p class="kecil muted" style="margin:8px 0 0">${esc(e.waktu)} · ${esc(e.email || 'sistem')}${e.id ? ` · <a href="#/panel/log?id_pesantren=${esc(e.id)}">riwayat pesantren ini</a>` : ''}</p></div></details>`;
+  const gambar = () => {
+    const l = ev.filter(cocok), per = {};
+    $('#lg-jenis').innerHTML = JENIS_LOG.map(([k, n]) => `<button type="button" data-j="${k}" aria-pressed="${k === jenis}">${n}<b>${k === 'semua' ? ev.length : ev.filter(e => jenisLog(e.aksi) === k).length}</b></button>`).join('');
+    $$('#lg-jenis [data-j]').forEach(b => b.onclick = () => { jenis = b.dataset.j; gambar(); });
+    l.forEach(e => { const t = String(e.waktu).slice(0, 10); (per[t] = per[t] || []).push(e); });
+    const hari = Object.keys(per).sort().reverse();
+    $('#lg-info').innerHTML = `<span><b>${l.length}</b> perubahan dalam ${hari.length} hari${data.length >= 500 ? ' (500 catatan terbaru; saring per pesantren untuk melihat yang lebih lama)' : ''}</span>`;
+    if (!l.length) { $('#lg-daftar').innerHTML = '<div class="kosong-hal"><p>Tidak ada perubahan yang cocok.</p></div>'; return; }
+    if (!terbuka.size && !kata) terbuka.add(hari[0]);
+    $('#lg-daftar').innerHTML = `<div class="und-grup-wadah">${hari.map(t => { const it = per[t], buka = !!kata || terbuka.has(t), n = batas[t] || 15;
+      return `<details class="und-grup" data-t="${t}" ${buka ? 'open' : ''}><summary>${esc(tglLog(t))}<span class="jml">${it.length} perubahan</span></summary><div class="und-grup-isi">${buka ? it.slice(0, n).map(barisEv).join('') + (it.length > n ? `<div style="padding:10px 14px"><button class="btn sek kecil" type="button" data-lagi="${t}">Tampilkan ${Math.min(30, it.length - n)} lagi (${it.length - n} tersisa)</button></div>` : '') : ''}</div></details>`; }).join('')}</div>`;
+    $$('#lg-daftar .und-grup').forEach(d => d.addEventListener('toggle', () => { if (kata) return; const t = d.dataset.t; if (d.open) { if (!terbuka.has(t)) { terbuka.add(t); gambar(); } } else terbuka.delete(t); }));
+    $$('#lg-daftar [data-lagi]').forEach(b => b.onclick = () => { const t = b.dataset.lagi; batas[t] = (batas[t] || 15) + 30; gambar(); });
+  };
+  $('#lg-q').oninput = debounce(() => { kata = $('#lg-q').value.trim().toLowerCase(); gambar(); }, 250);
+  gambar();
+  /* nama pesantren untuk tiap baris dimuat di latar sekali per sesi */
+  if (!S.undNamaPes && ev.some(e => e.id)) {
+    try { const nm = {}; let h = 1, jh = 1; do { const r = await api('list', { per_halaman: 200, halaman: h }); r.item.forEach(o => { nm[o.id] = o.nama; }); jh = r.jumlah_halaman; h++; } while (h <= jh && h <= 10);
+      S.undNamaPes = nm; if (ok()) gambar(); } catch (e) { /* nama tidak wajib */ }
+  }
 }
 
 /* ====================================================================
