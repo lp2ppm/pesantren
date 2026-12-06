@@ -323,6 +323,17 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .und-ringkas:has(.und-pilih){padding-left:30px}
 .pilih-grup{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.88rem;margin:0;cursor:pointer}
 .pilih-grup input{width:18px;height:18px;accent-color:var(--h700);margin:0}
+.tbl td a.id-pes{min-width:0;display:inline}
+.nm-pes{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:220px;font-size:.78rem;line-height:1.3;color:var(--tinta2);margin-top:2px;white-space:normal}
+.menu-aksi{position:relative;display:inline-block}
+.menu-aksi>summary{list-style:none;cursor:pointer}
+.menu-aksi>summary::-webkit-details-marker{display:none}
+.menu-aksi>summary::after{content:"";display:inline-block;width:6px;height:6px;margin-left:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-3px) rotate(45deg)}
+.menu-aksi .menu{position:fixed;left:0;top:0;z-index:60;min-width:190px;background:var(--putih);border:1px solid var(--garis);border-radius:var(--r);box-shadow:0 10px 28px #0002;padding:6px;display:flex;flex-direction:column}
+.menu-aksi .menu button{font:inherit;font-size:.92rem;text-align:left;background:none;border:0;border-radius:6px;padding:9px 12px;cursor:pointer;color:var(--tinta)}
+.menu-aksi .menu button:hover,.menu-aksi .menu button:focus-visible{background:var(--h50)}
+.menu-aksi .menu button.bahaya{color:#b42318}
+.menu-aksi .menu hr{border:0;border-top:1px solid var(--garis2);margin:4px 0}
 .alasan-cepat{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .und-pilih-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--emas-bg);border:1px solid #ead08a;border-left:5px solid var(--emas);border-radius:var(--r)}
 .und-pilih-bar label{display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:600;cursor:pointer}
@@ -1186,6 +1197,27 @@ const pilihAlasan = id => `<div class="alasan-cepat" role="group" aria-label="Al
 document.addEventListener('click', e => { const b = e.target.closest('[data-alasan]'); if (!b) return; const t = document.getElementById(b.dataset.untuk); if (t) { t.value = b.dataset.alasan; t.focus(); } });
 /* Ganti email akun admin pondok. Server tidak mengizinkan email diubah, jadi dibuat akun pengganti (nama, peran, dan pondok sama)
    lalu akun lama dihapus. Akun baru memakai password sementara yang wajib diganti saat masuk pertama. */
+/* nama pesantren dari data yang sudah dimuat (daftar undangan atau daftar pesantren); kosong bila belum ada */
+function namaPesantren(id) { return (S.undNamaPes && S.undNamaPes[id]) || (S.namaPesKecil && S.namaPesKecil[id]) || ''; }
+function isiNamaPesantren(root) { $$('[data-nm]', root || document).forEach(x => { if (!x.textContent) x.textContent = namaPesantren(x.dataset.nm); }); }
+/* menu Kelola: posisikan di layar (tidak terpotong tabel), satu menu terbuka saja, tutup saat klik di luar atau menggulir */
+function posisikanMenu(m) {
+  const r = m.querySelector('summary').getBoundingClientRect(), menu = m.querySelector('.menu'), w = Math.max(menu.offsetWidth, 190), h = menu.offsetHeight;
+  /* elemen fixed di dalam induk yang punya transform (animasi halaman) diukur dari induk itu, jadi koreksi posisinya */
+  let cb = m.parentElement; while (cb && cb !== document.body) { const cs = getComputedStyle(cb); if (cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none' || /transform|filter/.test(cs.willChange) || /paint|layout|strict|content/.test(cs.contain)) break; cb = cb.parentElement; }
+  const o = cb && cb !== document.body ? cb.getBoundingClientRect() : { left: 0, top: 0 };
+  menu.style.left = (Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) - o.left) + 'px';
+  menu.style.top = ((r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) - o.top) + 'px';
+}
+document.addEventListener('toggle', e => {
+  const m = e.target; if (!m.classList || !m.classList.contains('menu-aksi') || !m.open) return;
+  $$('.menu-aksi[open]').forEach(x => { if (x !== m) x.open = false; });
+  posisikanMenu(m);
+}, true);
+document.addEventListener('click', e => { if (!e.target.closest('.menu-aksi')) $$('.menu-aksi[open]').forEach(x => { x.open = false; }); });
+addEventListener('scroll', () => $$('.menu-aksi[open]').forEach(posisikanMenu), { passive: true, capture: true });
+addEventListener('resize', () => $$('.menu-aksi[open]').forEach(posisikanMenu));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('.menu-aksi[open]').forEach(x => { x.open = false; x.querySelector('summary').focus(); }); });
 function gantiEmail(u) {
   if (!u) return;
   const d = modal(`<div class="dlg-isi"><h2>Ganti email akun</h2>
@@ -3331,7 +3363,7 @@ function pasangUndangan(el, list, provinsi, users) {
     try {
       let h = 1, jh = 1;
       do { const r = await api('list', { per_halaman: 200, halaman: h }); r.item.forEach(o => { provPes[o.id] = o.provinsi; kabPes[o.id] = o.kab_kota; namaPes[o.id] = o.nama; }); jh = r.jumlah_halaman; h++; } while (h <= jh && h <= 10);
-      S.undProvPes = provPes; S.undKabPes = kabPes; S.undNamaPes = namaPes; isiProv();
+      S.undProvPes = provPes; S.undKabPes = kabPes; S.undNamaPes = namaPes; isiNamaPesantren(); isiProv();
     } catch (e) { S.undProvGagal = true; gambar(); }
   })();
   gambar();
@@ -3493,10 +3525,16 @@ async function pagePengguna({ el, ok }) {
     </div></form>
     <div class="hasil-info"><span><b>${users.length}</b> akun</span></div>
     <div class="tabel-bungkus"><table class="tbl"><thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Pesantren / cakupan</th><th>Status</th><th>Login terakhir</th><th></th></tr></thead><tbody>
-    ${users.map(u => `<tr><td>${esc(u.nama)}</td><td class="potong">${esc(u.email)}</td><td>${esc(ROLE_LABEL[u.role] || u.role)}</td><td class="${u.id_pesantren ? 'nowrap' : ''}">${u.id_pesantren ? `<a href="#/pesantren/${esc(u.id_pesantren)}">${esc(u.id_pesantren)}</a>` : (wilTeks(u) || '<span class="muted">—</span>')}</td><td><span class="chip ${u.aktif ? '' : 'merah'}">${u.aktif ? 'Aktif' : 'Nonaktif'}</span>${u.wajib_ganti ? ' <span class="chip emas">Password sementara</span>' : ''}</td><td class="nowrap">${esc(u.login_terakhir) || '<span class="muted">Belum pernah</span>'}</td>
-      <td class="nowrap">${pesanSaya(u) ? '<span class="muted kecil">Akun Anda</span>' : `<button class="btn sek kecil" type="button" data-reset="${esc(u.id_user)}" data-e="${esc(u.email)}">Reset password</button> <button class="btn ${u.aktif ? 'bahaya' : 'sek'} kecil" type="button" data-aktif="${esc(u.id_user)}" data-to="${u.aktif ? '0' : '1'}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button> ${u.role === 'admin_pondok' ? `<button class="btn sek kecil" type="button" data-ganti-email="${esc(u.id_user)}">Ganti email</button> ` : ''}<button class="btn bahaya kecil" type="button" data-hapus-akun="${esc(u.id_user)}" data-e="${esc(u.email)}" aria-label="Hapus akun ${esc(u.email)}">Hapus</button>`}</td></tr>`).join('')}
+    ${users.map(u => `<tr><td>${esc(u.nama)}</td><td class="potong">${esc(u.email)}</td><td>${esc(ROLE_LABEL[u.role] || u.role)}</td><td>${u.id_pesantren ? `<a href="#/pesantren/${esc(u.id_pesantren)}" class="id-pes">${esc(u.id_pesantren)}</a><small class="nm-pes" data-nm="${esc(u.id_pesantren)}">${esc(namaPesantren(u.id_pesantren))}</small>` : (wilTeks(u) || '<span class="muted">—</span>')}</td><td><span class="chip ${u.aktif ? '' : 'merah'}">${u.aktif ? 'Aktif' : 'Nonaktif'}</span>${u.wajib_ganti ? ' <span class="chip emas">Password sementara</span>' : ''}</td><td class="nowrap">${esc(u.login_terakhir) || '<span class="muted">Belum pernah</span>'}</td>
+      <td class="nowrap">${pesanSaya(u) ? '<span class="muted kecil">Akun Anda</span>' : `<details class="menu-aksi"><summary class="btn sek kecil" aria-label="Kelola akun ${esc(u.email)}">Kelola</summary><div class="menu" role="menu">
+        <button type="button" role="menuitem" data-reset="${esc(u.id_user)}" data-e="${esc(u.email)}">Reset password</button>
+        ${u.role === 'admin_pondok' ? `<button type="button" role="menuitem" data-ganti-email="${esc(u.id_user)}">Ganti email</button>` : ''}
+        <button type="button" role="menuitem" class="${u.aktif ? 'bahaya' : ''}" data-aktif="${esc(u.id_user)}" data-to="${u.aktif ? '0' : '1'}">${u.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        <hr><button type="button" role="menuitem" class="bahaya" data-hapus-akun="${esc(u.id_user)}" data-e="${esc(u.email)}">Hapus akun</button></div></details>`}</td></tr>`).join('')}
     </tbody></table></div></div>`;
   pasangAutocomplete($('#u-pes-bungkus'), '#u-pes', '#u-pes-id');
+  S.namaPesKecil = Object.assign(S.namaPesKecil || {}, ...(und || []).map(x => ({ [x.id_pesantren]: x.nama_pesantren })));
+  isiNamaPesantren(el);
   if (kelolaUnd) pasangUndangan(el, und, metaP.provinsi, users);
   const tg = () => {
     const r = $('#u-role').value;
@@ -3526,6 +3564,7 @@ async function pagePengguna({ el, ok }) {
   };
   el.onclick = async e => {
     const rs = e.target.closest('[data-reset]'), ak = e.target.closest('[data-aktif]'), hp = e.target.closest('[data-hapus-akun]'), ge = e.target.closest('[data-ganti-email]');
+    if (rs || ak || hp || ge) { const m = e.target.closest('.menu-aksi'); if (m) m.open = false; }
     if (ge) gantiEmail(users.find(u => u.id_user === ge.dataset.gantiEmail));
     if (rs) {
       if (!await konfirmasi('Reset password?', `Password ${rs.dataset.e} diganti dengan password sementara. Password lama tidak berlaku lagi.`, 'Reset password', true)) return;
