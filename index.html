@@ -363,6 +363,12 @@ input[readonly],input:disabled,select:disabled,textarea:disabled{background:var(
 .lipat-form>summary{list-style:none}.lipat-form>summary::-webkit-details-marker{display:none}
 .akun-alat{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end;margin-top:8px}
 @media(max-width:760px){.akun-alat{grid-template-columns:1fr}}
+.ge-kartu{margin-top:28px;padding:16px 18px;border:1px solid var(--garis);border-radius:var(--r2);background:var(--putih)}
+.ge-kartu.ada{border-color:#ead08a;border-left:5px solid var(--emas)}
+.ge-item{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--garis2)}
+.ge-item:first-of-type{margin-top:8px}
+.ge-isi{min-width:0;overflow-wrap:anywhere}.ge-aksi{display:flex;gap:6px}
+.ge-riwayat{margin-top:10px}.ge-riwayat>summary{cursor:pointer;font-size:.9rem;color:var(--tinta2);padding:6px 0}
 .alasan-cepat{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .und-pilih-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:var(--emas-bg);border:1px solid #ead08a;border-left:5px solid var(--emas);border-radius:var(--r)}
 .und-pilih-bar label{display:inline-flex;align-items:center;gap:8px;margin:0;font-weight:600;cursor:pointer}
@@ -1226,6 +1232,52 @@ const pilihAlasan = id => `<div class="alasan-cepat" role="group" aria-label="Al
 document.addEventListener('click', e => { const b = e.target.closest('[data-alasan]'); if (!b) return; const t = document.getElementById(b.dataset.untuk); if (t) { t.value = b.dataset.alasan; t.focus(); } });
 /* Ganti email akun admin pondok. Server tidak mengizinkan email diubah, jadi dibuat akun pengganti (nama, peran, dan pondok sama)
    lalu akun lama dihapus. Akun baru memakai password sementara yang wajib diganti saat masuk pertama. */
+/* Permintaan ganti email dari admin pondok: operator cukup menyetujui. Akun pengganti (email baru, nama dan pondok sama)
+   dibuat lalu akun lama dihapus; password sementaranya dititipkan ke backend Ambil Token untuk diambil sendiri oleh admin. */
+async function muatGantiEmail(users) {
+  const wadah = $('#ge-seksi'); if (!wadah || !CONFIG.TOKEN_API_URL) return;
+  let d; try { d = await apiTokenBE('emailDaftar'); } catch (e) { wadah.innerHTML = `<p class="kecil muted" style="margin-top:24px">Permintaan ganti email belum bisa dimuat: ${esc(e.message)}</p>`; return; }
+  if (!$('#ge-seksi')) return;
+  const baru = d.item.filter(x => x.status === 'baru'), lain = d.item.filter(x => x.status !== 'baru');
+  if (!d.item.length) { wadah.innerHTML = ''; return; }
+  const ST = { selesai: 'Disetujui, menunggu diambil', diambil: 'Selesai', ditolak: 'Ditolak', dibatalkan: 'Diganti permintaan baru', kedaluwarsa: 'Tidak diambil' };
+  const baris = (x, aksi) => `<div class="ge-item"><div class="ge-isi"><b>${esc(x.nama)}</b> <small class="muted">${esc(x.id_pesantren)}${namaPesantren(x.id_pesantren) ? ' · ' + esc(namaPesantren(x.id_pesantren)) : ''}</small>
+      <div><span class="lg-lama">${esc(x.email_lama)}</span> → <b>${esc(x.email_baru)}</b></div><small class="muted">${esc(x.alasan || '')}${x.alasan ? ' · ' : ''}${esc(x.waktu)}${x.status !== 'baru' ? ' · ' + esc(ST[x.status] || x.status) + (x.catatan ? ': ' + esc(x.catatan) : '') : ''}</small></div>
+      ${aksi ? `<div class="ge-aksi"><button class="btn kecil" type="button" data-ge-ok="${esc(x.id)}">Setujui</button><button class="btn sek kecil" type="button" data-ge-tolak="${esc(x.id)}">Tolak</button></div>` : ''}</div>`;
+  wadah.innerHTML = `<section class="ge-kartu${baru.length ? ' ada' : ''}"><div class="akun-kepala" style="margin-top:0"><h2 style="margin:0">Permintaan ganti email${baru.length ? ` <span class="chip emas">${baru.length} menunggu</span>` : ''}</h2>${baru.length > 1 ? `<button class="btn kecil" type="button" id="ge-semua">Setujui semua (${baru.length})</button>` : ''}</div>
+    ${baru.length ? `<p class="kecil muted" style="margin:6px 0 0">Setelah disetujui, admin mengambil sendiri password sementara akun barunya memakai kode permintaan. Tidak perlu mengirim password lewat WA.</p>${baru.map(x => baris(x, true)).join('')}` : '<p class="kecil muted" style="margin:6px 0 0">Tidak ada permintaan yang menunggu.</p>'}
+    ${lain.length ? `<details class="ge-riwayat"><summary>Riwayat permintaan (${lain.length})</summary>${lain.slice(0, 50).map(x => baris(x, false)).join('')}</details>` : ''}</section>`;
+  const setujui = async x => {
+    const u = users.find(v => v.id_user === x.id_user);
+    if (!u) throw new Error(`Akun ${x.email_lama} sudah tidak ada. Tolak permintaan ini.`);
+    const akun = (await api('saveUser', { email: x.email_baru, nama: u.nama, role: 'admin_pondok', id_pesantren: u.id_pesantren })).akun;
+    let catat = '';
+    try { await api('deleteUser', { id_user: u.id_user }); } catch (e) { catat = ` Akun lama belum terhapus (${e.message}); hapus manual.`; }
+    try { await apiTokenBE('emailSelesai', { id: x.id, password: akun.password_awal }); }
+    catch (e) { catat += ` Password sementara gagal dititipkan; kirim manual ke ${x.email_baru}: ${akun.password_awal}`; }
+    return catat;
+  };
+  const jalankan = async (daftar, tombol) => {
+    if (!await konfirmasi(`Setujui ${daftar.length} permintaan ganti email?`, `Untuk setiap permintaan dibuat akun baru dengan email baru (nama dan pondok sama), lalu akun lama dihapus. Admin mengambil password sementaranya sendiri dengan kode permintaan.`, 'Setujui')) return;
+    const lepas = sibuk(tombol, 'Memproses…'); const hasil = []; let ok = 0;
+    for (const [i, x] of daftar.entries()) {
+      lepas.teks(`Memproses ${i + 1} dari ${daftar.length}…`);
+      try { const c = await setujui(x); ok++; if (c) hasil.push(`${x.nama}:${c}`); } catch (e) { hasil.push(`${x.nama} (${x.email_baru}): ${e.message}`); }
+    }
+    lepas();
+    if (hasil.length) modal(`<form method="dialog"><div class="dlg-isi"><h2>${ok} disetujui${hasil.length ? ', ada catatan' : ''}</h2><ul style="padding-left:18px">${hasil.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div><div class="dlg-aksi"><button class="btn" value="ok">Tutup</button></div></form>`).addEventListener('close', () => render());
+    else { toast(`${ok} permintaan ganti email disetujui.`); render(); }
+  };
+  $$('[data-ge-ok]', wadah).forEach(b => b.onclick = () => jalankan(baru.filter(x => x.id === b.dataset.geOk), b));
+  const semua = $('#ge-semua'); if (semua) semua.onclick = () => jalankan(baru, semua);
+  $$('[data-ge-tolak]', wadah).forEach(b => b.onclick = async () => {
+    const x = baru.find(y => y.id === b.dataset.geTolak);
+    const dd = modal(`<form method="dialog"><div class="dlg-isi"><h2>Tolak permintaan ganti email?</h2><p class="muted">${esc(x.nama)}: ${esc(x.email_lama)} → ${esc(x.email_baru)}. Alasan ditampilkan kepada admin.</p><div class="alasan-cepat">${['Gunakan email resmi pesantren', 'Email baru tidak sesuai data pondok', 'Permintaan ganda'].map(t => `<button type="button" class="btn sek kecil" data-alasan="${esc(t)}" data-untuk="ge-al-t">${esc(t)}</button>`).join('')}</div><div class="fl" style="margin-top:10px"><label for="ge-al-t">Alasan</label><textarea id="ge-al-t" rows="2" maxlength="200"></textarea></div></div><div class="dlg-aksi"><button class="btn sek" value="batal">Batal</button><button class="btn bahaya" value="ya">Tolak</button></div></form>`);
+    const v = await new Promise(r => dd.addEventListener('close', () => r(dd.returnValue), { once: true })); if (v !== 'ya') return;
+    const lepas = sibuk(b, 'Menolak…');
+    try { await apiTokenBE('emailTolak', { id: x.id, alasan: $('#ge-al-t', dd).value }); toast('Permintaan ditolak.'); muatGantiEmail(users); } catch (e) { lepas(); toast(e.message, 'galat'); }
+  });
+}
 /* nama pesantren dari data yang sudah dimuat (daftar undangan atau daftar pesantren); kosong bila belum ada */
 function namaPesantren(id) { return (S.undNamaPes && S.undNamaPes[id]) || (S.namaPesKecil && S.namaPesKecil[id]) || ''; }
 function isiNamaPesantren(root) { $$('[data-nm]', root || document).forEach(x => { if (!x.textContent) x.textContent = namaPesantren(x.dataset.nm); }); }
@@ -1646,6 +1698,8 @@ const ROUTES = [
   [/^\/token$/, pageToken],
   [/^\/bantuan$/, pageBantuan],
   [/^\/ganti-password$/, pageGantiPassword],
+  [/^\/ganti-email$/, pageGantiEmail],
+  [/^\/ambil-email$/, pageAmbilEmail],
   [/^\/panel$/, pagePanel],
   [/^\/panel\/tambah$/, pageTambah],
   [/^\/panel\/pengguna$/, pagePengguna],
@@ -1721,7 +1775,7 @@ function renderNav(path) {
   $('#nav').innerHTML = h;
   barPml();
   $('#util').innerHTML = S.user
-    ? `<span>${esc(S.user.nama)} · ${esc(ROLE_LABEL[S.user.role] || S.user.role)}</span><a href="#/ganti-password">Ganti password</a><button type="button" id="btn-keluar">Keluar</button>`
+    ? `<span>${esc(S.user.nama)} · ${esc(ROLE_LABEL[S.user.role] || S.user.role)}</span>${S.user.role === 'admin_pondok' ? '<a href="#/ganti-email">Ganti email</a>' : ''}<a href="#/ganti-password">Ganti password</a><button type="button" id="btn-keluar">Keluar</button>`
     : `<a href="#/masuk">Admin pesantren? Perbarui data Anda</a>`;
   const k = $('#btn-keluar'); if (k) k.onclick = () => { hapusDraf(); keluar('Anda sudah keluar.'); };
   renderFooter();
@@ -2360,6 +2414,7 @@ async function pageProfil({ el, args, ok }) {
    ==================================================================== */
 const FAQ = [
   ['Masuk dengan token', [
+    ['Email akun saya keliru atau bukan email pesantren', '<p>Masuk dengan akun yang ada, lalu buka menu <b>Ganti email</b> di bagian atas. Isi email baru dan simpan kode permintaan yang tampil.</p><p>Setelah operator LP2 PPM menyetujui, buka <a href="#/ambil-email">Ambil akun dengan email baru</a>, isi email baru dan kode, lalu masuk dengan password sementara dan buat password baru.</p>'],
     ['Di mana mengambil token pondok saya?', '<p>Buka halaman <b>Ambil token</b> (tautannya dibagikan LP2 PPM di grup admin pondok). Cari nama pondok Anda, centang pernyataan, isi 4 digit terakhir nomor WA terdaftar, lalu salin tokennya.</p><ul><li>Setiap pondok punya <b>3 kali kesempatan</b> membuka token. Salin begitu token tampil.</li><li>Jangan membuka token pondok lain. Setiap pembukaan tercatat.</li><li>Kesempatan habis? Hubungi operator LP2 PPM untuk mengaktifkannya kembali.</li></ul>'],
     ['4 digit nomor WA tidak cocok', '<p>Nomor yang terdaftar berasal dari data lama dan bisa berbeda dengan nomor Anda sekarang. Jika LP2 PPM sedang membuka <b>kode bimtek</b>, pilih <b>Kode bimtek</b> di halaman Ambil token, lalu isi kode, nama, dan nomor WA aktif Anda.</p><p>Kode diumumkan di Zoom atau grup admin pondok dan berlaku singkat. Jika tidak ada kode, hubungi operator LP2 PPM.</p>'],
     ['Token dikatakan "tidak dikenal"', '<p>Periksa penulisannya. Token terdiri dari <b>12 huruf dan angka</b> (contoh ABCD-EFGH-JKLM). Huruf besar atau kecil tidak berpengaruh, dan tanda hubung terisi otomatis.</p><ul><li>Token tidak pernah memuat huruf I dan O, serta angka 0 dan 1. Jadi bila ada karakter yang mirip, kemungkinan besar Anda salah baca.</li><li>Salin dari pesan WhatsApp, bukan diketik ulang. Pastikan tidak ada spasi di depan atau belakang.</li><li>Salah berkali-kali dari satu perangkat membuat percobaan dikunci <b>15 menit</b>. Tunggu, lalu coba lagi.</li></ul>'],
@@ -2429,6 +2484,7 @@ async function pageMasuk({ el }) {
       <div id="m-err" class="galat" role="alert" style="margin:0;display:none"></div>
       <button class="btn" type="submit">Masuk</button>
       <p class="kecil muted">Lupa password? Minta operator LP2 PPM untuk mereset akun Anda. <a href="#/bantuan">Bantuan</a></p>
+      <p class="kecil muted" style="margin-top:-6px">Sudah mengajukan ganti email dan disetujui? <a href="#/ambil-email">Ambil akun dengan email baru</a></p>
     </form>
     <p class="kecil" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--garis)"><b>Admin pesantren baru?</b> Punya token undangan dari LP2 PPM? <a href="#/token">Masuk dengan token</a></p></div></div>`;
   $('#f-masuk').onsubmit = async e => {
@@ -2442,6 +2498,96 @@ async function pageMasuk({ el }) {
       toast('Selamat datang, ' + d.user.nama + '.');
       go(d.user.role === 'admin_pondok' && d.user.id_pesantren ? '/pesantren/' + d.user.id_pesantren : (isStaff() ? '/panel' : '/'));
     } catch (x) { er.textContent = x.message; er.style.display = 'block'; lepas(); }
+  };
+}
+
+/* ---------- ganti email mandiri (data permintaan disimpan di backend Ambil Token) ---------- */
+async function apiTokenBE(action, data, tanpaSesi) {
+  if (!CONFIG.TOKEN_API_URL) throw new Error('Layanan ini belum disiapkan.');
+  let j = null;
+  for (let u = 0; u < 3 && !j; u++) {
+    try { const r = await fetch(CONFIG.TOKEN_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action }, tanpaSesi ? {} : { sesi: S.token }, data || {})) }); j = await r.json(); }
+    catch (e) { j = null; if (u < 2) await new Promise(r => setTimeout(r, 1300 * (u + 1))); else throw new Error('Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.'); }
+  }
+  if (!j.ok) { const er = new Error(j.error || 'Permintaan gagal.'); er.code = j.code; throw er; }
+  return j.data;
+}
+const ALASAN_EMAIL = ['Bukan email resmi pesantren', 'Salah ketik email', 'Email lama tidak aktif lagi', 'Pengelola akun berganti'];
+const kodeEmailSimpan = () => { try { return JSON.parse(localStorage.getItem('ge_kode') || 'null'); } catch (e) { return null; } };
+async function pageGantiEmail({ el, ok }) {
+  if (!S.user) { go('/masuk'); return; }
+  document.title = 'Ganti email — ' + judulSitus();
+  if (S.user.role !== 'admin_pondok') { el.innerHTML = '<div class="wrap"><div class="kartu-login"><h1 style="font-size:1.7rem">Ganti email</h1><p class="muted">Fitur ini untuk akun admin pondok. Email akun operator diganti lewat super admin.</p></div></div>'; return; }
+  el.innerHTML = muat();
+  let akhir = null; try { akhir = (await apiTokenBE('emailSaya')).permintaan; } catch (e) { /* status tidak wajib */ }
+  if (!ok()) return;
+  const simpan = kodeEmailSimpan();
+  const status = akhir && akhir.status === 'baru' ? `<div class="info" role="status" style="margin-top:12px"><b>Permintaan Anda sedang menunggu persetujuan.</b> Email baru: ${esc(akhir.email_baru)} (diajukan ${esc(akhir.waktu)}).${simpan && simpan.email_baru === akhir.email_baru ? ` Kode permintaan: <b class="kode-ge">${esc(simpan.kode)}</b>` : ''} Mengajukan lagi akan menggantikan permintaan ini.</div>`
+    : akhir && akhir.status === 'ditolak' ? `<div class="galat" role="status" style="margin-top:12px"><b>Permintaan terakhir ditolak:</b> ${esc(akhir.catatan)}</div>` : '';
+  el.innerHTML = `<div class="wrap"><div class="kartu-login">
+    <h1 style="font-size:1.7rem">Ganti email akun</h1>
+    <p class="muted" style="margin-top:6px">Email sekarang: <b>${esc(S.user.email)}</b>. Ajukan email baru, misalnya email resmi pesantren. Setelah disetujui operator LP2 PPM, akun Anda pindah ke email baru dan Anda masuk dengan password sementara.</p>
+    ${status}
+    <form id="f-ge" novalidate>
+      <div class="fl"><label for="ge-b1">Email baru</label><input id="ge-b1" type="email" autocomplete="email" spellcheck="false" required></div>
+      <div class="fl"><label for="ge-b2">Ulangi email baru</label><input id="ge-b2" type="email" autocomplete="off" spellcheck="false" required></div>
+      <div class="fl"><label for="ge-al">Alasan</label><select id="ge-al">${ALASAN_EMAIL.map(a => `<option>${esc(a)}</option>`).join('')}</select></div>
+      <div id="ge-err" class="galat" role="alert" style="margin:0;display:none"></div>
+      <button class="btn" type="submit">Ajukan ganti email</button>
+    </form></div></div>`;
+  $('#f-ge').onsubmit = async e => {
+    e.preventDefault();
+    const er = $('#ge-err'), b = $('button[type=submit]', el), a = $('#ge-b1').value.trim().toLowerCase(), c = $('#ge-b2').value.trim().toLowerCase();
+    const salah = t => { er.textContent = t; er.style.display = 'block'; };
+    er.style.display = 'none';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) return salah('Format email baru tidak valid.');
+    if (a !== c) return salah('Kedua isian email belum sama.');
+    const lepas = sibuk(b, 'Mengirim…');
+    try {
+      const d = await apiTokenBE('emailMinta', { email_baru: a, alasan: $('#ge-al').value });
+      try { localStorage.setItem('ge_kode', JSON.stringify({ email_baru: d.email_baru, kode: d.kode })); } catch (x) { }
+      $('.kartu-login', el).innerHTML = `<h1 style="font-size:1.7rem">Permintaan terkirim</h1>
+        <p style="margin-top:10px">Operator LP2 PPM akan memeriksa permintaan ganti email ke <b>${esc(d.email_baru)}</b>.</p>
+        <p style="margin-top:14px"><b>Simpan kode permintaan ini:</b></p><div class="rahasia">${esc(d.kode)}</div>
+        <p class="kecil muted">Kode ini dipakai untuk mengambil password sementara akun baru. Di perangkat ini kode juga tersimpan otomatis.</p>
+        <ol style="margin:14px 0 0;padding-left:20px"><li>Tunggu persetujuan operator (biasanya 1 hari kerja). Setelah disetujui, akun lama tidak bisa dipakai lagi.</li><li>Buka <a href="#/ambil-email">Ambil akun dengan email baru</a>, isi email baru dan kode di atas.</li><li>Masuk dengan password sementara, lalu buat password baru.</li></ol>`;
+    } catch (x) { lepas(); salah(x.message); }
+  };
+}
+async function pageAmbilEmail({ el }) {
+  document.title = 'Ambil akun email baru — ' + judulSitus();
+  const simpan = kodeEmailSimpan() || {};
+  el.innerHTML = `<div class="wrap"><div class="kartu-login">
+    <h1 style="font-size:1.7rem">Ambil akun dengan email baru</h1>
+    <p class="muted" style="margin-top:6px">Untuk admin pondok yang permintaan ganti emailnya sudah disetujui. Password sementara hanya bisa diambil sekali.</p>
+    <form id="f-ae" novalidate>
+      <div class="fl"><label for="ae-em">Email baru</label><input id="ae-em" type="email" autocomplete="username" spellcheck="false" value="${esc(simpan.email_baru || '')}" required></div>
+      <div class="fl"><label for="ae-kd">Kode permintaan</label><input id="ae-kd" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="XXXX-XXXX" value="${esc(simpan.kode || '')}" required><span class="hint">Kode yang tampil saat Anda mengajukan ganti email.</span></div>
+      <div id="ae-err" class="galat" role="alert" style="margin:0;display:none"></div>
+      <button class="btn" type="submit">Ambil akun</button>
+    </form>
+    <div id="ae-hasil"></div></div></div>`;
+  $('#f-ae').onsubmit = async e => {
+    e.preventDefault();
+    const er = $('#ae-err'), b = $('button[type=submit]', el); er.style.display = 'none';
+    const lepas = sibuk(b, 'Memeriksa…');
+    try {
+      const d = await apiTokenBE('emailAmbil', { email_baru: $('#ae-em').value.trim(), kode: $('#ae-kd').value, dev: perangkatId() }, true);
+      lepas();
+      if (d.status !== 'siap') { $('#ae-hasil').innerHTML = `<div class="${d.status === 'baru' ? 'info' : 'galat'}" role="status" style="margin-top:14px">${esc(d.pesan)}</div>`; return; }
+      try { localStorage.removeItem('ge_kode'); } catch (x) { }
+      $('#f-ae').hidden = true;
+      $('#ae-hasil').innerHTML = `<div class="info" role="status" style="margin-top:14px"><b>Permintaan disetujui.</b> Akun Anda sekarang memakai email <b>${esc(d.email)}</b>.</div>
+        <p style="margin-top:12px">Password sementara:</p><div class="rahasia">${esc(d.password)}</div>
+        <p class="kecil muted">Password ini hanya tampil sekali. Tekan tombol di bawah untuk langsung masuk dan membuat password baru.</p>
+        <div id="ae-err2" class="galat" role="alert" style="margin:0;display:none"></div>
+        <button class="btn" type="button" id="ae-masuk">Masuk dan buat password baru</button>`;
+      $('#ae-masuk').onclick = async () => {
+        const b2 = $('#ae-masuk'), l2 = sibuk(b2, 'Masuk…');
+        try { const r = await api('login', { email: d.email, password: d.password, dev: perangkatId() }); simpanSesi(r.token, r.user); renderNav(); toast('Buat password baru Anda.'); go('/ganti-password'); }
+        catch (x) { l2(); const e2 = $('#ae-err2'); e2.textContent = x.message + ' Masuk manual di halaman Masuk dengan email dan password di atas.'; e2.style.display = 'block'; }
+      };
+    } catch (x) { lepas(); er.textContent = x.message; er.style.display = 'block'; }
   };
 }
 
@@ -3545,6 +3691,7 @@ async function pagePengguna({ el, ok }) {
   const pesanSaya = u => u.id_user === S.user.id_user;
   el.innerHTML = `<div class="wrap"><div class="judul-hal"><h1 style="font-size:clamp(1.5rem,3vw,2.1rem)">Pengguna</h1></div>${tabPanel('/panel/pengguna')}
     ${kelolaUnd ? undanganHtml(und, metaP.provinsi) : ''}
+    ${kelolaUnd ? '<div id="ge-seksi"></div>' : ''}
     <div class="akun-kepala"><h2 style="margin:0">Akun pengguna</h2><details class="lipat-form" id="d-user"><summary class="btn sek kecil">Buat akun baru</summary></details></div>
     <form class="form-seksi seksi-tegas" id="f-user" novalidate style="margin:12px 0 16px" hidden><h2>Buat akun baru</h2><div class="grid-form">
       <div class="fl"><label for="u-email">Email</label><input id="u-email" type="email" autocomplete="off"></div>
@@ -3590,6 +3737,7 @@ async function pagePengguna({ el, ok }) {
   $('#ak-s').onchange = () => { ak.s = $('#ak-s').value; ak.h = 1; gambarAkun(); };
   gambarAkun();
   isiNamaPesantren(el);
+  if (kelolaUnd) muatGantiEmail(users);
   $('#d-user').addEventListener('toggle', () => { $('#f-user').hidden = !$('#d-user').open; $('#d-user summary').textContent = $('#d-user').open ? 'Tutup formulir' : 'Buat akun baru'; if ($('#d-user').open) $('#u-email').focus(); });
   if (kelolaUnd) pasangUndangan(el, und, metaP.provinsi, users);
   const tg = () => {
