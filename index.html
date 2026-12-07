@@ -1337,13 +1337,17 @@ function gantiEmail(u) {
   });
 }
 function tampilRahasia(judul, intro, email, pw) {
+  const reset = /reset/i.test(judul), url = location.origin + location.pathname;
+  const pesan = `Assalamu'alaikum,\n${reset ? 'password akun Data Pesantren Muhammadiyah Anda sudah direset' : 'akun Data Pesantren Muhammadiyah Anda sudah dibuat'}.\n\nEmail: ${email}\nPassword sementara: ${pw}\n\n1. Masuk di ${url}#/masuk dengan email dan *password sementara* di atas${reset ? ', bukan password yang dulu Anda pakai (sudah tidak berlaku)' : ''}.\n2. Setelah masuk, buat password baru Anda sendiri. Password baru itulah yang dipakai untuk masuk berikutnya.`;
   const d = modal(`<div class="dlg-isi"><h2>${esc(judul)}</h2><p>${esc(intro)}</p>
     <p style="margin-top:10px"><b>Email:</b> ${esc(email)}</p><div class="rahasia">${esc(pw)}</div>
-    <p class="kecil muted">Password ini hanya tampil sekali. Pemilik akun akan diminta menggantinya saat login pertama.</p></div>
-    <div class="dlg-aksi"><button class="btn sek" data-x="salin">Salin password</button><button class="btn" data-x="tutup">Selesai</button></div>`);
+    <p class="kecil muted">Password ini hanya tampil sekali.${reset ? ' Password lama pemilik akun sudah tidak berlaku.' : ''} Kirim lewat <b>Salin pesan WA</b> agar pemilik akun mendapat petunjuk yang jelas, dan kirim lewat WA pribadi, bukan grup.</p></div>
+    <div class="dlg-aksi"><button class="btn sek" data-x="salin">Salin password</button><button class="btn sek" data-x="pesan">Salin pesan WA</button><button class="btn" data-x="tutup">Selesai</button></div>`);
+  const salin = (t, ok) => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(ok), () => toast('Salin manual dari kotak kuning.', 'galat'));
   d.addEventListener('click', e => {
     const b = e.target.closest('[data-x]'); if (!b) return;
-    if (b.dataset.x === 'salin') { (navigator.clipboard ? navigator.clipboard.writeText(pw) : Promise.reject()).then(() => toast('Password disalin.'), () => toast('Salin manual dari kotak kuning.', 'galat')); }
+    if (b.dataset.x === 'salin') salin(pw, 'Password disalin.');
+    else if (b.dataset.x === 'pesan') salin(pesan, 'Pesan WA disalin.');
     else d.close();
   });
 }
@@ -2430,7 +2434,8 @@ const FAQ = [
   ['Masuk dan akun', [
     ['Admin pondok berganti orang', '<p>Akun pondok tidak perlu dibuat ulang dan token baru tidak diperlukan. Cukup ganti email akunnya ke email pengelola baru.</p><ul><li><b>Admin lama masih bisa dihubungi:</b> ia masuk, buka menu <b>Ganti email</b>, isi email pengelola baru, lalu berikan kode permintaannya. Setelah operator menyetujui, pengelola baru membuka <a href="#/ambil-email">Ambil akun dengan email baru</a> dan membuat password sendiri. Password lama tidak berlaku lagi.</li><li><b>Admin lama tidak bisa dihubungi:</b> klik <b>Laporkan ke operator</b> di halaman Ambil token, atau hubungi LP2 PPM. Operator mengganti email akun dan mengirim password sementara lewat WA.</li></ul><p>Data dan riwayat pondok tetap utuh.</p>'],
     ['Diberi token lama oleh admin sebelumnya', '<p>Token hanya dipakai sekali untuk membuat akun pertama. Bila pondok sudah punya akun, token lama pasti ditolak. Ikuti langkah <b>Admin pondok berganti orang</b>.</p>'],
-    ['Lupa password', '<p>Hubungi operator LP2 PPM untuk meminta reset. Setelah direset, Anda akan diminta membuat password baru saat masuk.</p>'],
+    ['Lupa password', '<p>Hubungi operator LP2 PPM untuk meminta reset. Operator mengirim <b>password sementara</b> lewat WA pribadi.</p><ol><li>Masuk dengan email dan <b>password sementara</b> itu. Password yang dulu Anda buat sudah tidak berlaku.</li><li>Setelah masuk, buat password baru Anda sendiri. Password baru itulah yang dipakai untuk masuk berikutnya.</li></ol>'],
+    ['Diminta "Password sementara" saat membuat password baru', '<p>Isi dengan password sementara dari pesan WA operator, <b>bukan</b> password yang dulu Anda buat. Sebaiknya salin langsung dari pesan WA agar tidak salah ketik.</p>'],
     ['"Terlalu banyak percobaan gagal"', '<p>Tunggu <b>15 menit</b> lalu coba lagi. Periksa dulu apakah email dan password sudah benar dan tombol Caps Lock mati.</p>'],
     ['"Sesi berakhir" atau tiba-tiba diminta masuk lagi', '<p>Sesi masuk berlaku <b>8 jam</b>. Masuk kembali. Isian yang belum sempat disimpan di formulir ubah data biasanya tetap tersimpan sebagai draf di browser yang sama.</p>']
   ]],
@@ -2497,7 +2502,7 @@ async function pageMasuk({ el }) {
     try {
       const d = await api('login', { email: $('#m-email').value, password: $('#m-pw').value, dev: perangkatId() });
       simpanSesi(d.token, d.user); renderNav();
-      if (d.user.wajib_ganti) { toast('Ganti password Anda terlebih dahulu.'); go('/ganti-password'); return; }
+      if (d.user.wajib_ganti) { pwSementara = $('#m-pw').value; toast('Buat password baru Anda terlebih dahulu.'); go('/ganti-password'); return; }
       toast('Selamat datang, ' + d.user.nama + '.');
       go(d.user.role === 'admin_pondok' && d.user.id_pesantren ? '/pesantren/' + d.user.id_pesantren : (isStaff() ? '/panel' : '/'));
     } catch (x) { er.textContent = x.message; er.style.display = 'block'; lepas(); }
@@ -2594,15 +2599,24 @@ async function pageAmbilEmail({ el }) {
   };
 }
 
+/* Password sementara yang baru dipakai masuk disimpan di memori saja (tidak di storage),
+   supaya admin tidak perlu mengetik ulang dan tidak keliru mengisi password lamanya. */
+let pwSementara = '';
 async function pageGantiPassword({ el }) {
   if (!S.user) { go('/masuk'); return; }
   document.title = 'Ganti password — ' + judulSitus();
-  const wajib = S.user.wajib_ganti;
+  const wajib = S.user.wajib_ganti, otomatis = wajib && !!pwSementara;
+  const isianLama = otomatis
+    ? `<input id="g-lama" type="hidden" value="${esc(pwSementara)}">`
+    : wajib
+      ? `<div class="fl"><label for="g-lama">Password sementara dari operator</label><input id="g-lama" type="password" autocomplete="off" required aria-describedby="h-g-lama"><span class="hint" id="h-g-lama">Isi password sementara yang dikirim operator LP2 PPM lewat WA, <b>bukan</b> password yang dulu Anda buat. Password lama sudah tidak berlaku.</span></div>`
+      : `<div class="fl"><label for="g-lama">Password saat ini</label><input id="g-lama" type="password" autocomplete="current-password" required></div>`;
   el.innerHTML = `<div class="wrap"><div class="kartu-login">
-    <h1 style="font-size:1.7rem">Ganti password</h1>
-    ${wajib ? '<p class="info kecil" style="margin-top:12px">Anda memakai password sementara. Buat password baru sebelum melanjutkan.</p>' : ''}
+    <h1 style="font-size:1.7rem">${wajib ? 'Buat password baru' : 'Ganti password'}</h1>
+    ${otomatis ? '<p class="info kecil" style="margin-top:12px">Anda masuk dengan password sementara. Buat password baru Anda sendiri di bawah ini. Password inilah yang dipakai untuk masuk berikutnya.</p>'
+      : wajib ? '<p class="info kecil" style="margin-top:12px">Akun Anda memakai password sementara dari operator. Buat password baru sebelum melanjutkan.</p>' : ''}
     <form id="f-gp" novalidate>
-      <div class="fl"><label for="g-lama">Password lama</label><input id="g-lama" type="password" autocomplete="current-password" required></div>
+      ${isianLama}
       <div class="fl"><label for="g-baru">Password baru</label><input id="g-baru" type="password" autocomplete="new-password" required><span class="hint">Minimal ${isStaff() ? 12 : 10} karakter, memuat huruf dan angka, dan tidak mudah ditebak.</span></div>
       <div class="fl"><label for="g-ulang">Ulangi password baru</label><input id="g-ulang" type="password" autocomplete="new-password" required></div>
       <div id="g-err" class="galat" role="alert" style="margin:0;display:none"></div>
@@ -2616,10 +2630,18 @@ async function pageGantiPassword({ el }) {
     const lepas = sibuk(b, 'Menyimpan…');
     try {
       const d = await api('changePassword', { password_lama: $('#g-lama').value, password_baru: $('#g-baru').value });
+      pwSementara = '';
       S.user.wajib_ganti = false; simpanSesi(d.token, S.user); renderNav();
       toast('Password berhasil diganti.');
       go(S.user.role === 'admin_pondok' && S.user.id_pesantren ? '/pesantren/' + S.user.id_pesantren : (isStaff() ? '/panel' : '/'));
-    } catch (x) { er.textContent = x.message; er.style.display = 'block'; lepas(); }
+    } catch (x) {
+      let m = x.message;
+      if (wajib && /password lama salah/i.test(m)) {
+        m = 'Password sementara salah. Salin dari pesan WA operator LP2 PPM, bukan password yang dulu Anda buat.';
+        if (otomatis) { pwSementara = ''; lepas(); pageGantiPassword({ el }); toast(m, 'galat'); return; }
+      } else if (wajib && /sama dengan password lama/i.test(m)) m = 'Password baru tidak boleh sama dengan password sementara.';
+      er.textContent = m; er.style.display = 'block'; lepas();
+    }
   };
 }
 
