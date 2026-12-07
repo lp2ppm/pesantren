@@ -1185,6 +1185,7 @@ const LABEL = {
   dibuat_pada: 'Dibuat pada', diubah_pada: 'Terakhir diubah', diubah_oleh: 'Diubah oleh', status_data: 'Kelengkapan isian'
 };
 const HINT = {
+  nama: 'Tulis nama resmi pondok, lalu kecamatan dan kabupaten/kota. Tanpa provinsi, tanpa singkatan PP/Ponpes, tanpa koma. Kata Kota hanya untuk wilayah kota. Contoh: Pondok Pesantren Darul Arqom Muhammadiyah Bayan Purworejo',
   nsp: 'Kosongkan bila belum punya NSP. Isi 12 digit angka.', nrpm: '12 digit angka. Diisi operator LP2 PPM.', maps_url: 'Tempel tautan titik lokasi dari Google Maps, atau tulis koordinatnya (contoh: -7.9797, 112.6304).',
   santri_putra: 'Isi 0 bila tidak ada.', santri_putri: 'Isi 0 bila tidak ada.', telp: 'Boleh lebih dari satu, pisahkan dengan garis miring (/).',
   lahan_total_ha: 'Tulis dalam hektar. Contoh: 1,5', luas_bangunan_m2: 'Tulis dalam meter persegi.', gtk_kekurangan_di: 'Tulis dengan angka. Contoh: 5',
@@ -3203,7 +3204,7 @@ async function pageTambah({ el, ok }) {
   <p class="muted" style="margin-bottom:16px;max-width:64ch">Isi data pokok dulu. Data lainnya dilengkapi admin pesantren atau Anda lewat menu Ubah data.</p>
   <form id="f-tambah" novalidate>
     <section class="form-seksi"><h2>Data pokok</h2><div class="grid-form">
-      <div class="fl penuh"><label for="t-nama">Nama pesantren (beserta daerahnya)<span class="wajib">*</span></label><input id="t-nama" type="text"><span class="err" role="alert"></span></div>
+      <div class="fl penuh"><label for="t-nama">Nama pesantren (beserta daerahnya)<span class="wajib">*</span></label><input id="t-nama" type="text" aria-describedby="h-t-nama"><span class="hint" id="h-t-nama">${esc(HINT.nama)}</span><span class="err" role="alert"></span></div>
       <div class="fl"><label for="t-prov">Provinsi<span class="wajib">*</span></label><select id="t-prov"><option value="">— Pilih —</option>${prov}</select></div>
       <div class="fl"><label for="t-kab">Kabupaten/kota<span class="wajib">*</span></label><input id="t-kab" type="text" list="dl-kab" autocomplete="off"><datalist id="dl-kab"></datalist></div>
       <div class="fl"><label for="t-kec">Kecamatan<span class="wajib">*</span></label><input id="t-kec" type="text" list="dl-kec" autocomplete="off"><datalist id="dl-kec"></datalist></div>
