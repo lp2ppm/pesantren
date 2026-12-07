@@ -3352,7 +3352,7 @@ function undanganHtml(list, provinsi) {
         <p class="muted kecil" style="margin:0;max-width:62ch">Kirim token lewat WA ke pengurus pondok. Pengajuan masuk ke daftar di bawah: cocokkan nomor WA, lalu setujui.</p>
         <div class="und-alat"><button class="btn sek kecil" type="button" data-buka="und-p1" aria-expanded="${buka === 'und-p1'}" aria-controls="und-p1">Buat token satu pesantren</button><button class="btn sek kecil" type="button" data-buka="und-p2" aria-expanded="${buka === 'und-p2'}" aria-controls="und-p2">Buat token massal</button></div>
       </div>
-      <div class="und-tautan"><span class="muted kecil">Halaman ambil token untuk admin:</span> <a class="kecil" href="${esc(urlAmbilToken())}" target="_blank" rel="noopener noreferrer">${esc(urlAmbilToken())}</a><button class="btn sek kecil" type="button" data-at="tautan">Salin tautan</button><button class="btn sek kecil" type="button" data-at="grup">Salin pesan untuk grup WA</button></div>
+      <div class="und-tautan"><span class="muted kecil">Halaman ambil token untuk admin:</span> <a class="kecil" href="${esc(urlAmbilToken())}" target="_blank" rel="noopener noreferrer">${esc(urlAmbilToken())}</a><button class="btn sek kecil" type="button" data-at="tautan">Salin tautan</button><button class="btn sek kecil" type="button" data-at="grup">Salin pesan untuk grup WA</button><button class="btn kecil" type="button" data-at="ingat">Pesan pengingat WA</button></div>
       <div class="und-panel" id="und-p1" ${buka === 'und-p1' ? '' : 'hidden'}>
         <div class="grid-form" style="padding:0;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:end">
           <div class="fl ac" id="und-pes-bungkus"><label for="und-pes">Pesantren</label><input id="und-pes" type="text" placeholder="Ketik nama pesantren…" autocomplete="off"><input id="und-pes-id" type="hidden"></div>
@@ -3553,9 +3553,48 @@ function pasangUndangan(el, list, provinsi, users) {
   });
 
   const salin = (t, m) => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(m), () => toast('Salin manual dari kotak kuning.', 'galat'));
+  /* Pesan pengingat: pondok yang tokennya belum dipakai dan pondok yang akunnya belum pernah masuk, dikelompokkan per provinsi */
+  const pesanPengingat = () => {
+    const nm = id => namaPes[id] || (list.find(x => x.id_pesantren === id) || {}).nama_pesantren || id;
+    const pv = id => provPes[id] || 'Provinsi belum diketahui';
+    const akunAktif = new Set((users || []).filter(u => u.role === 'admin_pondok' && u.id_pesantren && u.aktif).map(u => u.id_pesantren));
+    const token = [...new Set(list.filter(x => x.status === 'aktif' && !akunAktif.has(x.id_pesantren)).map(x => x.id_pesantren))];
+    const belumMasuk = [...new Set((users || []).filter(u => u.role === 'admin_pondok' && u.id_pesantren && u.aktif && !u.login_terakhir).map(u => u.id_pesantren))];
+    const semuaProv = [...new Set(token.concat(belumMasuk).map(pv))].sort((a, b) => a.localeCompare(b));
+    const d = modal(`<div class="dlg-isi"><h2>Pesan pengingat WA</h2>
+      <p class="muted kecil">Daftar pondok untuk diingatkan di grup admin. Hanya nama pondok dan kabupaten/kota yang ditampilkan, tanpa nama atau kontak admin.${S.undProvPes ? '' : ' Data provinsi masih dimuat; tunggu sebentar lalu buka lagi untuk pengelompokan yang lengkap.'}</p>
+      <div class="akun-alat" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+        <div class="fl"><label for="pi-prov">Provinsi</label><select id="pi-prov"><option value="">Semua provinsi</option>${semuaProv.map(p => `<option>${esc(p)}</option>`).join('')}</select></div>
+        <div class="fl"><label for="pi-jenis">Yang diingatkan</label><select id="pi-jenis"><option value="dua">Keduanya</option><option value="token">Belum memakai token (${token.length})</option><option value="masuk">Belum pernah masuk (${belumMasuk.length})</option></select></div>
+      </div>
+      <p class="kecil" id="pi-jml" style="margin:10px 0 4px"></p>
+      <textarea id="pi-teks" rows="14" style="width:100%;font:inherit;font-size:.88rem" spellcheck="false"></textarea>
+      <p class="kecil muted" style="margin:6px 0 0">Teks bisa disunting sebelum disalin. Daftar yang sangat panjang sebaiknya dikirim per provinsi.</p></div>
+      <div class="dlg-aksi"><button class="btn sek" type="button" data-x="unduh">Unduh .txt</button><button class="btn sek" type="button" data-x="0">Tutup</button><button class="btn" type="button" data-x="salin">Salin pesan</button></div>`);
+    const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const susun = () => {
+      const p = $('#pi-prov', d).value, j = $('#pi-jenis', d).value;
+      const pilih = ids => ids.filter(id => !p || pv(id) === p);
+      const blok = ids => { const per = {}; ids.forEach(id => { (per[pv(id)] = per[pv(id)] || []).push(id); });
+        return Object.keys(per).sort((a, b) => a.localeCompare(b)).map(k => `${p ? '' : `_${k}_\n`}${per[k].map(id => ({ n: nm(id), kb: kabPes[id] })).sort((a, b) => a.n.localeCompare(b.n)).map((o, i) => `${i + 1}. ${o.n}${o.kb && !o.n.toLowerCase().includes(String(o.kb).toLowerCase()) ? ` (${o.kb})` : ''}`).join('\n')}`).join('\n\n'); };
+      const a = j !== 'masuk' ? pilih(token) : [], b = j !== 'token' ? pilih(belumMasuk) : [];
+      const bag = [];
+      if (a.length) bag.push(`*Belum mengambil atau memakai token (${a.length} pondok):*\n${blok(a)}\n\nAmbil token di:\n${urlAmbilToken()}`);
+      if (b.length) bag.push(`*Sudah punya akun tetapi belum pernah masuk (${b.length} pondok):*\n${blok(b)}\n\nMasuk di:\n${urlBeranda()}#/masuk`);
+      $('#pi-jml', d).textContent = `${a.length + b.length} pondok${p ? ' di ' + p : ''}.`;
+      $('#pi-teks', d).value = bag.length ? `Assalamu'alaikum wr. wb.\nPengingat Data Pesantren Muhammadiyah${p ? ' wilayah ' + p : ''} (per ${tgl}).\n\n${bag.join('\n\n')}\n\nPanduan dan tanya jawab:\n${urlBeranda()}#/bantuan\n\nMohon segera ditindaklanjuti. Terima kasih.\nWassalamu'alaikum wr. wb.` : 'Tidak ada pondok yang perlu diingatkan untuk pilihan ini.';
+    };
+    $('#pi-prov', d).onchange = susun; $('#pi-jenis', d).onchange = susun; susun();
+    d.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return;
+      if (x.dataset.x === '0') d.close();
+      else if (x.dataset.x === 'salin') salin($('#pi-teks', d).value, 'Pesan pengingat disalin.');
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('#pi-teks', d).value], { type: 'text/plain;charset=utf-8' })); a.download = 'pengingat-' + ($('#pi-prov', d).value || 'semua').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.txt'; document.body.appendChild(a); a.click(); a.remove(); }
+    });
+  };
 
   $$('[data-at]', el).forEach(b => b.onclick = () => {
     if (b.dataset.at === 'tautan') return salin(urlAmbilToken(), 'Tautan disalin.');
+    if (b.dataset.at === 'ingat') return pesanPengingat();
     salin(`Assalamu'alaikum wr. wb.\nAdmin pondok yang belum punya akun di Data Pesantren Muhammadiyah, silakan ambil token undangan di:\n${urlAmbilToken()}\n\nLangkah:\n1. Cari nama pondok Anda.\n2. Isi 4 digit terakhir nomor WA yang terdaftar di LP2 PPM.\n3. Salin token, lalu tempel di ${urlBeranda()}#/token\n\nPerhatian: ambil hanya token pondok sendiri. Setiap pondok hanya punya 3 kali kesempatan membuka token.\nKendala? Lihat ${urlBeranda()}#/bantuan`, 'Pesan untuk grup disalin.');
   });
   $('#und-buat').onclick = async () => {
