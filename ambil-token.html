@@ -288,11 +288,12 @@ function tampilStatus() {
   if (st.akun) {
     bag.innerHTML = `<div class="kartu">${kepala(st)}
       <div class="peringatan" role="status" style="margin-top:14px"><b>Pondok ini sudah memiliki akun admin</b>${st.akun_nama && st.akun_nama !== 'ya' ? ` atas nama <b>${esc(st.akun_nama)}</b>` : ''} di Data Pesantren Muhammadiyah. Pondok ini sudah terikat ke akun tersebut, jadi tidak bisa diikatkan lagi ke akun lain.</div>
-      <p style="margin:12px 0 6px"><b>Bila Anda pengurus pondok ini:</b></p>
-      <ol style="margin:0;padding-left:20px"><li>Koordinasikan dulu dengan pemegang akun di pondok Anda untuk mengisi atau memperbarui data.</li><li>Bila pengelola akun berganti, atau akun itu bukan milik pondok Anda, laporkan ke operator LP2 PPM.</li></ol>
+      <p style="margin:12px 0 6px"><b>Token lama pondok ini sudah terpakai dan tidak bisa dipakai lagi.</b> Bila Anda pengelola baru:</p>
+      <ol style="margin:0;padding-left:20px"><li><b>Admin lama masih bisa dihubungi:</b> minta ia masuk, buka menu <b>Ganti email</b>, isi email Anda, lalu berikan kode permintaannya kepada Anda. Setelah disetujui operator, buka <a href="https://pesantren.muhammadiyah.or.id/#/ambil-email" target="_blank" rel="noopener">Ambil akun dengan email baru</a> dan buat password Anda sendiri.</li><li><b>Admin lama tidak bisa dihubungi, atau akun itu bukan milik pondok Anda:</b> klik <b>Laporkan ke operator</b>. Operator akan mengganti email akun ke email Anda.</li></ol>
+      <p class="muted" style="margin:10px 0 0;font-size:.92rem">Akun, data, dan riwayat pondok tetap utuh. Tidak perlu meminta token baru.</p>
       <div class="baris-aksi"><button type="button" class="btn sek" id="b-kembali">Bukan pondok saya, cari lagi</button><button type="button" class="btn sek" id="b-lapor-akun">Laporkan ke operator</button></div></div>`;
     $('#b-kembali').onclick = kembaliCari;
-    $('#b-lapor-akun').onclick = () => { const o = { nama: st.nama, kab: st.kab_kota, prov: st.provinsi, cat: 'Pondok sudah punya akun admin. Mohon penggantian/peninjauan pengelola akun.' }; kembaliCari(); bukaLapor(o); };
+    $('#b-lapor-akun').onclick = () => { const o = { nama: st.nama, kab: st.kab_kota, prov: st.provinsi, cat: 'Pengelola akun berganti dan admin lama tidak bisa dihubungi. Mohon email akun diganti ke email saya: ' }; kembaliCari(); bukaLapor(o); };
     return;
   }
   if (st.kedaluwarsa) isi = `<div class="galat" role="alert">Token pondok ini sudah kedaluwarsa. Hubungi operator LP2 PPM untuk dibuatkan token baru.</div>`;
