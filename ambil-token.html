@@ -120,7 +120,7 @@ dialog::backdrop{background:#0d3a2c99}
 dialog h2{margin-bottom:8px}.dlg-aksi{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--h900);color:#fff;padding:10px 16px;border-radius:var(--r);z-index:9;max-width:92vw;font-size:.95rem}
 footer{max-width:680px;width:100%;margin:0 auto;padding:0 16px 28px;font-size:.875rem;color:var(--tinta3);display:flex;gap:14px;flex-wrap:wrap}
-footer button{all:unset;cursor:pointer;color:var(--h700);text-decoration:underline;text-underline-offset:2px}
+footer button,footer a{color:var(--h700);text-decoration:underline;text-underline-offset:2px}footer button{all:unset;cursor:pointer;color:var(--h700);text-decoration:underline;text-underline-offset:2px}footer [hidden]{display:none}
 footer button:focus-visible{outline:3px solid var(--emas)}
 .op{width:100%;max-width:680px;margin:0 auto;padding:0 16px 40px}
 .op h2{margin-bottom:10px}
@@ -161,8 +161,8 @@ footer button:focus-visible{outline:3px solid var(--emas)}
   </section>
   <section id="bag-pilih" hidden></section>
 </main>
-<footer><button type="button" id="b-op">Operator LP2 PPM</button><a href="./#/bantuan">Bantuan</a></footer>
 <section id="op" class="op" hidden></section>
+<footer><a href="#operator" id="b-op">Operator LP2 PPM</a><a href="./#/bantuan">Bantuan</a></footer>
 <dialog id="dlg"></dialog>
 
 <script>
@@ -399,21 +399,40 @@ window.addEventListener('pagehide', hapusToken);
 
 /* ====================== OPERATOR ====================== */
 const op = $('#op');
-$('#b-op').onclick = () => { op.hidden = !op.hidden; if (!op.hidden) { if (S.kunci) panelOp(); else masukOp(); op.scrollIntoView({ block: 'start' }); } };
+/* Halaman operator terpisah lewat alamat #operator; halaman ambil token tetap utuh di belakangnya. */
+const JUDUL_AWAL = document.title;
+function rute() {
+  const isOp = location.hash === '#operator';
+  if (S.rute === (isOp ? 'op' : 'utama')) return; /* hashchange dan popstate bisa datang bersamaan */
+  S.rute = isOp ? 'op' : 'utama';
+  $('#utama').hidden = isOp; op.hidden = !isOp; $('#b-op').hidden = isOp;
+  if (isOp) {
+    document.title = 'Operator LP2 PPM — ' + JUDUL_AWAL;
+    if (S.kunci) panelOp(S.opTab); else masukOp();
+    window.scrollTo(0, 0); const h = $('h2', op); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  } else {
+    document.title = JUDUL_AWAL; S.opSeq++; clearTimeout(S.opT); op.innerHTML = ''; op.classList.remove('lebar');
+  }
+}
+function keHalamanUtama() {
+  if (location.hash === '#operator') { history.pushState(null, '', location.pathname + location.search); rute(); }
+}
+window.addEventListener('hashchange', rute); window.addEventListener('popstate', rute);
 function masukOp() {
   op.innerHTML = `<div class="kartu"><h2>Operator LP2 PPM</h2><p class="muted kecil" style="margin:4px 0 12px">Hanya untuk operator yang memegang kunci operator.</p>
     <label for="o-k">Kunci operator</label><input id="o-k" type="password" autocomplete="off"><div id="o-err" class="galat" role="alert" hidden></div>
-    <div class="baris-aksi"><button class="btn" id="o-masuk" type="button">Masuk</button><button class="btn sek" id="o-tutup" type="button">Tutup</button></div></div>`;
-  $('#o-tutup').onclick = () => { op.hidden = true; op.classList.remove('lebar'); };
+    <div class="baris-aksi"><button class="btn" id="o-masuk" type="button">Masuk</button><button class="btn sek" id="o-tutup" type="button">Kembali ke ambil token</button></div></div>`;
+  $('#o-tutup').onclick = keHalamanUtama;
   const go = async () => { const lepas = sibuk($('#o-masuk'), 'Memeriksa…'); try { await api('daftar', { kunci: $('#o-k').value }); S.kunci = $('#o-k').value; panelOp(); } catch (e) { lepas(); const x = $('#o-err'); x.hidden = false; x.textContent = e.message; } };
   $('#o-masuk').onclick = go; $('#o-k').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 function panelOp(tab) {
-  S.opSeq++; clearTimeout(S.opT); tab = tab || 'daftar';
-  op.innerHTML = `<div class="kartu"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Operator LP2 PPM</h2><button class="btn sek kecil" id="o-keluar" type="button">Keluar</button></div>
+  S.opSeq++; clearTimeout(S.opT); tab = tab || 'daftar'; S.opTab = tab;
+  op.innerHTML = `<div class="kartu"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h2>Operator LP2 PPM</h2><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sek kecil" id="o-kembali" type="button">Kembali ke ambil token</button><button class="btn sek kecil" id="o-keluar" type="button">Keluar</button></span></div>
     <div class="tab" role="tablist">${[['daftar', 'Daftar token'], ['lapor', 'Laporan'], ['kode', 'Kode bimtek'], ['impor', 'Impor token'], ['wa', 'Nomor WA'], ['log', 'Log']].map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === tab}">${n}</button>`).join('')}</div>
     <div id="o-isi"></div></div>`;
-  $('#o-keluar').onclick = () => { S.kunci = ''; op.hidden = true; op.innerHTML = ''; op.classList.remove('lebar'); };
+  $('#o-kembali').onclick = keHalamanUtama;
+  $('#o-keluar').onclick = () => { S.kunci = ''; S.opTab = ''; keHalamanUtama(); };
   $$('[data-tab]', op).forEach(b => b.onclick = () => panelOp(b.dataset.tab));
   op.classList.toggle('lebar', tab === 'wa'); ({ daftar: opDaftar, lapor: opLapor, kode: opKode, impor: opImpor, wa: opWa, log: opLog })[tab]();
 }
@@ -857,6 +876,7 @@ function opLog() {
   const isi = $('#o-isi'), seq = ++S.opSeq; isi.innerHTML = '<span class="putar" aria-hidden="true"></span> Memuat…';
   api('log', { kunci: S.kunci }, true).then(d => { if (seq !== S.opSeq) return; isi.innerHTML = d.item.length ? d.item.map(x => `<div class="log"><b>${esc(x.aksi)}</b> ${esc(x.id)} · ${esc(x.hasil)}<div class="muted">${esc(x.waktu)}${x.pelaku ? ' · ' + esc(x.pelaku) : ''}</div></div>`).join('') : '<p class="muted">Belum ada catatan.</p>'; }).catch(e => { if (seq === S.opSeq) galatOp(e); });
 }
+rute();
 </script>
 </body>
 </html>
