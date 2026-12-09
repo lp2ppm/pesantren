@@ -3401,11 +3401,15 @@ function undanganHtml(list, provinsi) {
       ${n ? `<div class="und-banner"><span><b>${n} pengajuan menunggu keputusan.</b> ${k ? `${k} di antaranya nomor WA-nya cocok.` : 'Buka barisnya untuk memeriksa, lalu setujui atau tolak.'}</span>${k ? `<button class="btn kecil" type="button" id="und-setuju-cocok">Setujui semua yang cocok (${k})</button>` : ''}</div>` : ''}
       <div class="und-tab" role="group" aria-label="Saring status" id="und-tab"></div>
       <div id="und-pilih-bar"></div>
+      <p class="muted kecil" id="und-tutup-info" style="margin:10px 0 0" hidden>Klik salah satu status di atas untuk menampilkan daftar undangan.</p>
+      <div id="und-isi" hidden>
       <div class="und-saring" style="grid-template-columns:1fr">
         <div class="fl"><label for="und-f-cari">Cari pesantren, ID, atau email</label><input id="und-f-cari" type="search" autocomplete="off" placeholder="Ketik untuk menyaring…"></div>
       </div>
       <div id="und-daftar"></div>
       <div id="und-lagi" style="margin-top:12px"></div>
+      <button class="btn sek kecil" type="button" id="und-sembunyi" style="margin-top:12px">Sembunyikan daftar</button>
+      </div>
     </div></section>`;
 }
 
@@ -3440,6 +3444,8 @@ function pasangUndangan(el, list, provinsi, users) {
     ['semua', 'Semua', () => true]];
   const PER = 25, provPes = S.undProvPes || {}, kabPes = S.undKabPes || {}, namaPes = S.undNamaPes || {};
   if (!S.undTab || !KEL.some(k => k[0] === S.undTab)) S.undTab = list.some(x => x.status === 'diajukan') ? 'diajukan' : 'aktif';
+  /* daftar dibuka otomatis hanya bila ada pengajuan yang menunggu keputusan */
+  if (S.undBuka === undefined) S.undBuka = list.some(x => x.status === 'diajukan');
   /* daftar dikelompokkan per provinsi dalam akordion yang tertutup secara bawaan */
   const terbuka = S.undBukaProv || (S.undBukaProv = new Set()), halGrup = {};
   const saringDasar = () => {
@@ -3462,9 +3468,16 @@ function pasangUndangan(el, list, provinsi, users) {
   };
   const gambar = () => {
     const dasar = saringDasar(), kel = KEL.find(k => k[0] === S.undTab), cari = !!$('#und-f-cari').value.trim();
-    $('#und-tab').innerHTML = KEL.map(([k, n, f]) => `<button type="button" data-tab="${k}" aria-pressed="${k === S.undTab}">${n}<b>${dasar.filter(f).length}</b></button>`).join('');
-    $$('#und-tab [data-tab]').forEach(b => b.onclick = () => { S.undTab = b.dataset.tab; if (S.undTab === 'diajukan' && !S.undProvSel) S.undProvSel = '*'; gambar(); });
+    $('#und-tab').innerHTML = KEL.map(([k, n, f]) => `<button type="button" data-tab="${k}" aria-pressed="${S.undBuka && k === S.undTab}" aria-controls="und-isi">${n}<b>${dasar.filter(f).length}</b></button>`).join('');
+    /* daftar tersembunyi sampai operator memilih status; klik status yang sama lagi untuk menyembunyikan */
+    $$('#und-tab [data-tab]').forEach(b => b.onclick = () => {
+      if (S.undBuka && S.undTab === b.dataset.tab) S.undBuka = false;
+      else { S.undTab = b.dataset.tab; S.undBuka = true; if (S.undTab === 'diajukan' && !S.undProvSel) S.undProvSel = '*'; }
+      gambar();
+    });
+    $('#und-isi').hidden = !S.undBuka; $('#und-tutup-info').hidden = !!S.undBuka;
     barPilih();
+    if (!S.undBuka) return;
     const l = dasar.filter(kel[2]).sort((a, b) => (b.status === 'diajukan') - (a.status === 'diajukan') || (provPes[a.id_pesantren] || '').localeCompare(provPes[b.id_pesantren] || ''));
     lKini = l;
     $('#und-lagi').innerHTML = '';
@@ -3486,7 +3499,7 @@ function pasangUndangan(el, list, provinsi, users) {
   const tampilAju = () => saringDasar().filter(x => x.status === 'diajukan');
   const barPilih = () => {
     const bar = $('#und-pilih-bar'), aju = tampilAju();
-    if (S.undTab !== 'diajukan' || !aju.length) { bar.innerHTML = ''; return; }
+    if (!S.undBuka || S.undTab !== 'diajukan' || !aju.length) { bar.innerHTML = ''; return; }
     const n = pilih.size, semua = aju.every(x => pilih.has(x.id_undangan));
     bar.innerHTML = `<div class="und-pilih-bar"><label><input type="checkbox" id="und-pilih-semua" ${semua ? 'checked' : ''}> Pilih semua pengajuan (${aju.length})</label><span class="jml-pilih">${n} dipilih</span><button class="btn kecil" type="button" id="und-p-setuju" ${n ? '' : 'disabled'}>Setujui yang dipilih</button><button class="btn bahaya kecil" type="button" id="und-p-tolak" ${n ? '' : 'disabled'}>Tolak yang dipilih</button>${n ? '<button class="btn sek kecil" type="button" id="und-p-batal">Batal pilih</button>' : ''}</div>`;
     $('#und-pilih-semua').onchange = e => { aju.forEach(x => { if (e.target.checked) pilih.add(x.id_undangan); else pilih.delete(x.id_undangan); }); $$('.und-pilih').forEach(c => { c.checked = pilih.has(c.dataset.pilih); }); $$('[data-pilih-grup]').forEach(c => { c.checked = e.target.checked; }); barPilih(); };
@@ -3559,16 +3572,31 @@ function pasangUndangan(el, list, provinsi, users) {
       const j = await res.json(); if (j.ok) S.akunSig = sig;
     } catch (e) { /* dicoba lagi saat halaman ini dibuka berikutnya */ }
   };
-  const isiProv = () => { labelProv(); labelKab(); gambar(); sinkronAkun(); };
-  if (S.undProvPes) isiProv();
-  else (async () => {
-    try {
-      let h = 1, jh = 1;
-      do { const r = await api('list', { per_halaman: 200, halaman: h }); r.item.forEach(o => { provPes[o.id] = o.provinsi; kabPes[o.id] = o.kab_kota; namaPes[o.id] = o.nama; }); jh = r.jumlah_halaman; h++; } while (h <= jh && h <= 10);
-      S.undProvPes = provPes; S.undKabPes = kabPes; S.undNamaPes = namaPes; isiNamaPesantren(); isiProv();
-    } catch (e) { S.undProvGagal = true; gambar(); }
+  const isiProv = () => { if (!$('#und-tab')) return; labelProv(); labelKab(); gambar(); sinkronAkun(); };
+  /* peta pesantren -> provinsi/kab/nama disimpan di perangkat (7 hari) supaya pengelompokan langsung tampil
+     saat halaman dimuat ulang; data terbaru tetap diambil diam-diam sekali per kunjungan */
+  const KUNCI_PROV = 'lp2pp.undprov.v1';
+  const tulisCache = () => { try { localStorage.setItem(KUNCI_PROV, JSON.stringify({ t: Date.now(), p: provPes, k: kabPes, n: namaPes })); } catch (e) { } };
+  const pakai = (d, segar) => { Object.assign(provPes, d.p || {}); Object.assign(kabPes, d.k || {}); Object.assign(namaPes, d.n || {}); S.undProvPes = provPes; S.undKabPes = kabPes; S.undNamaPes = namaPes; if (segar) { S.undProvSegar = true; S.undProvGagal = false; tulisCache(); } };
+  if (!S.undProvPes) { try { const c = JSON.parse(localStorage.getItem(KUNCI_PROV) || 'null'); if (c && c.p && Date.now() - c.t < 7 * 864e5) pakai(c, false); } catch (e) { } }
+  const muatProv = async () => {
+    const r1 = await api('list', { per_halaman: 200, halaman: 1 }), jh = Math.min(r1.jumlah_halaman || 1, 10);
+    const sisa = await Promise.all(Array.from({ length: jh - 1 }, (_, i) => api('list', { per_halaman: 200, halaman: i + 2 })));
+    const d = { p: {}, k: {}, n: {} }; [r1, ...sisa].forEach(r => r.item.forEach(o => { d.p[o.id] = o.provinsi; d.k[o.id] = o.kab_kota; d.n[o.id] = o.nama; }));
+    return d;
+  };
+  if (S.undProvPes) {
+    isiProv();
+    if (!S.undProvSegar) muatProv().then(d => {
+      const beda = JSON.stringify(d.p) !== JSON.stringify(provPes) || JSON.stringify(d.k) !== JSON.stringify(kabPes) || JSON.stringify(d.n) !== JSON.stringify(namaPes);
+      pakai(d, true); if (beda) { isiNamaPesantren(); isiProv(); }
+    }).catch(() => { });
+  } else (async () => {
+    try { pakai(await muatProv(), true); isiNamaPesantren(); isiProv(); }
+    catch (e) { S.undProvGagal = true; if ($('#und-tab')) gambar(); }
   })();
   gambar();
+  $('#und-sembunyi').onclick = () => { S.undBuka = false; gambar(); $('#und-tab').scrollIntoView({ block: 'nearest' }); };
   /* panel buat token: dibuka hanya saat diperlukan, dan tetap terbuka setelah halaman dimuat ulang */
   $$('[data-buka]', el).forEach(b => b.onclick = () => {
     const buka = b.getAttribute('aria-expanded') !== 'true';
